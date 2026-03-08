@@ -38,6 +38,7 @@ const App = () => (
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/install" element={<InstallPage />} />
             <Route path="/" element={<Navigate to="/projects" replace />} />
             <Route element={<AppLayout />}>
