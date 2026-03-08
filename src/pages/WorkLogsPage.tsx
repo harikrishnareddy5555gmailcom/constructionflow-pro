@@ -130,6 +130,7 @@ export default function WorkLogsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Work Logs" description="Daily work progress entries">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Work Log</Button>
