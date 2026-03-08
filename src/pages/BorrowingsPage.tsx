@@ -13,15 +13,17 @@ import { Separator } from "@/components/ui/separator";
 import {
   Plus, Landmark, TrendingDown, CreditCard as CreditCardIcon,
   HandCoins, Wallet, IndianRupee, ArrowDownRight, ArrowUpRight,
-  Calculator, Banknote, AlertTriangle
+  Calculator, Banknote, AlertTriangle, Receipt
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 // ─── Types ───────────────────────────────────────────────────────
 interface Repayment {
   id: number;
   date: string;
   amount: number;
+  note: string;
 }
 
 interface Borrowing {
@@ -56,7 +58,6 @@ const daysBetween = (from: string, to: string) => {
 const calcInterest = (principal: number, monthlyRate: number, days: number) =>
   Math.round((principal * monthlyRate) / 100 / 30 * days);
 
-// ─── Dummy Data ──────────────────────────────────────────────────
 const TODAY = "2026-03-08";
 
 const buildBorrowing = (
@@ -73,15 +74,15 @@ const buildBorrowing = (
   return { ...b, totalCharges, netReceived, totalRepaid, interestAccrued, outstandingBalance, status };
 };
 
-const mockBorrowings: Borrowing[] = [
+const initialBorrowings: Borrowing[] = [
   buildBorrowing({
     id: 1, type: "loan", lender: "SBI Bank", borrowedAmount: 1000000,
     processingFee: 15000, bankCharges: 2500, penaltyCharges: 0,
     monthlyRate: 1.5, borrowDate: "2025-01-10", notes: "Term loan for Project Alpha",
     repayments: [
-      { id: 1, date: "2025-04-10", amount: 100000 },
-      { id: 2, date: "2025-07-10", amount: 100000 },
-      { id: 3, date: "2025-10-10", amount: 100000 },
+      { id: 1, date: "2025-04-10", amount: 100000, note: "Q1 repayment" },
+      { id: 2, date: "2025-07-10", amount: 100000, note: "Q2 repayment" },
+      { id: 3, date: "2025-10-10", amount: 100000, note: "Q3 repayment" },
     ],
     status: "Active",
   }),
@@ -97,7 +98,7 @@ const mockBorrowings: Borrowing[] = [
     processingFee: 7500, bankCharges: 1500, penaltyCharges: 3000,
     monthlyRate: 3, borrowDate: "2025-04-20", notes: "Cash withdrawal for urgent site payment",
     repayments: [
-      { id: 1, date: "2025-06-20", amount: 50000 },
+      { id: 1, date: "2025-06-20", amount: 50000, note: "Partial repayment" },
     ],
     status: "Active",
   }),
@@ -106,8 +107,8 @@ const mockBorrowings: Borrowing[] = [
     processingFee: 12000, bankCharges: 3000, penaltyCharges: 0,
     monthlyRate: 1.2, borrowDate: "2025-06-01", notes: "Working capital loan",
     repayments: [
-      { id: 1, date: "2025-09-01", amount: 200000 },
-      { id: 2, date: "2025-12-01", amount: 200000 },
+      { id: 1, date: "2025-09-01", amount: 200000, note: "EMI payment" },
+      { id: 2, date: "2025-12-01", amount: 200000, note: "EMI payment" },
     ],
     status: "Active",
   }),
@@ -116,32 +117,64 @@ const mockBorrowings: Borrowing[] = [
     processingFee: 4500, bankCharges: 1000, penaltyCharges: 2000,
     monthlyRate: 3.5, borrowDate: "2025-08-15", notes: "Emergency material purchase",
     repayments: [
-      { id: 1, date: "2025-10-15", amount: 50000 },
-      { id: 2, date: "2025-12-15", amount: 50000 },
-      { id: 3, date: "2026-02-15", amount: 50000 },
+      { id: 1, date: "2025-10-15", amount: 50000, note: "Monthly payment" },
+      { id: 2, date: "2025-12-15", amount: 50000, note: "Monthly payment" },
+      { id: 3, date: "2026-02-15", amount: 50000, note: "Monthly payment" },
     ],
     status: "Active",
   }),
 ];
 
-// ─── Aggregations ────────────────────────────────────────────────
-const totals = mockBorrowings.reduce(
-  (acc, b) => ({
-    borrowed: acc.borrowed + b.borrowedAmount,
-    charges: acc.charges + b.totalCharges,
-    netReceived: acc.netReceived + b.netReceived,
-    interest: acc.interest + b.interestAccrued,
-    repaid: acc.repaid + b.totalRepaid,
-    outstanding: acc.outstanding + b.outstandingBalance,
-  }),
-  { borrowed: 0, charges: 0, netReceived: 0, interest: 0, repaid: 0, outstanding: 0 }
-);
-
-const cashInHand = totals.netReceived - totals.repaid;
-
 // ─── Component ───────────────────────────────────────────────────
 export default function BorrowingsPage() {
+  const [borrowings, setBorrowings] = useState<Borrowing[]>(initialBorrowings);
   const [selectedBorrowing, setSelectedBorrowing] = useState<Borrowing | null>(null);
+  const [repayAmount, setRepayAmount] = useState("");
+  const [repayDate, setRepayDate] = useState(TODAY);
+  const [repayNote, setRepayNote] = useState("");
+  const [showRepayForm, setShowRepayForm] = useState(false);
+
+  // Recalculate totals from state
+  const totals = borrowings.reduce(
+    (acc, b) => ({
+      borrowed: acc.borrowed + b.borrowedAmount,
+      charges: acc.charges + b.totalCharges,
+      netReceived: acc.netReceived + b.netReceived,
+      interest: acc.interest + b.interestAccrued,
+      repaid: acc.repaid + b.totalRepaid,
+      outstanding: acc.outstanding + b.outstandingBalance,
+    }),
+    { borrowed: 0, charges: 0, netReceived: 0, interest: 0, repaid: 0, outstanding: 0 }
+  );
+  const cashInHand = totals.netReceived - totals.repaid;
+
+  const handleAddRepayment = () => {
+    if (!selectedBorrowing || !repayAmount || Number(repayAmount) <= 0) {
+      toast.error("Enter a valid repayment amount");
+      return;
+    }
+    const amount = Number(repayAmount);
+    const newRepayment: Repayment = {
+      id: selectedBorrowing.repayments.length + 1,
+      date: repayDate,
+      amount,
+      note: repayNote || "Repayment",
+    };
+
+    const updatedBorrowings = borrowings.map((b) => {
+      if (b.id !== selectedBorrowing.id) return b;
+      const newRepayments = [...b.repayments, newRepayment];
+      return buildBorrowing({ ...b, repayments: newRepayments });
+    });
+
+    setBorrowings(updatedBorrowings);
+    const updated = updatedBorrowings.find((b) => b.id === selectedBorrowing.id)!;
+    setSelectedBorrowing(updated);
+    setRepayAmount("");
+    setRepayNote("");
+    setShowRepayForm(false);
+    toast.success(`Repayment of ${fmt(amount)} recorded for ${selectedBorrowing.lender}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -237,13 +270,12 @@ export default function BorrowingsPage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Inflow */}
             <div className="space-y-3">
               <h4 className="text-sm font-semibold text-success flex items-center gap-1.5">
                 <ArrowDownRight className="w-4 h-4" /> Money Received (Inflow)
               </h4>
               <div className="space-y-2 text-sm">
-                {mockBorrowings.map((b) => (
+                {borrowings.map((b) => (
                   <div key={b.id} className="flex justify-between items-center py-1.5 px-3 rounded-md bg-muted/50">
                     <div>
                       <p className="font-medium">{b.lender}</p>
@@ -262,13 +294,12 @@ export default function BorrowingsPage() {
               </div>
             </div>
 
-            {/* Outflow */}
             <div className="space-y-3">
               <h4 className="text-sm font-semibold text-destructive flex items-center gap-1.5">
                 <ArrowUpRight className="w-4 h-4" /> Money Paid Back (Outflow)
               </h4>
               <div className="space-y-2 text-sm">
-                {mockBorrowings.filter(b => b.totalRepaid > 0).map((b) => (
+                {borrowings.filter(b => b.totalRepaid > 0).map((b) => (
                   <div key={b.id} className="flex justify-between items-center py-1.5 px-3 rounded-md bg-muted/50">
                     <div>
                       <p className="font-medium">{b.lender}</p>
@@ -279,7 +310,7 @@ export default function BorrowingsPage() {
                     <span className="font-semibold text-destructive">{fmt(b.totalRepaid)}</span>
                   </div>
                 ))}
-                {mockBorrowings.filter(b => b.totalRepaid > 0).length === 0 && (
+                {borrowings.filter(b => b.totalRepaid > 0).length === 0 && (
                   <p className="text-muted-foreground px-3">No repayments yet</p>
                 )}
                 <Separator />
@@ -293,7 +324,6 @@ export default function BorrowingsPage() {
 
           <Separator className="my-4" />
 
-          {/* Summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
             <div className="p-3 rounded-lg bg-muted/50">
               <p className="text-xs text-muted-foreground">Gross Borrowed</p>
@@ -331,11 +361,11 @@ export default function BorrowingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {mockBorrowings.map((b) => (
+                {borrowings.map((b) => (
                   <tr
                     key={b.id}
                     className="border-b last:border-0 hover:bg-muted/50 transition-colors cursor-pointer"
-                    onClick={() => setSelectedBorrowing(b)}
+                    onClick={() => { setSelectedBorrowing(b); setShowRepayForm(false); }}
                   >
                     <td className="py-3 px-2">
                       <Badge variant="outline" className={cn("text-[11px]",
@@ -374,9 +404,48 @@ export default function BorrowingsPage() {
         </CardContent>
       </Card>
 
-      {/* ── Detail Dialog ── */}
-      <Dialog open={!!selectedBorrowing} onOpenChange={(o) => !o && setSelectedBorrowing(null)}>
-        <DialogContent className="max-w-lg">
+      {/* ── Repayments Summary Table ── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Receipt className="w-4 h-4" /> All Repayments
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b">
+                  {["Date", "Lender", "Amount", "Note", "Balance After"].map(h => (
+                    <th key={h} className="text-left py-3 px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {borrowings
+                  .flatMap((b) => b.repayments.map((r) => ({ ...r, lender: b.lender, borrowingId: b.id, outstanding: b.outstandingBalance })))
+                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                  .map((r, i) => (
+                    <tr key={`${r.borrowingId}-${r.id}`} className="border-b last:border-0 hover:bg-muted/50">
+                      <td className="py-3 px-2 text-muted-foreground">{r.date}</td>
+                      <td className="py-3 px-2 font-medium">{r.lender}</td>
+                      <td className="py-3 px-2 text-success font-semibold">{fmt(r.amount)}</td>
+                      <td className="py-3 px-2 text-muted-foreground">{r.note}</td>
+                      <td className="py-3 px-2">{fmt(r.outstanding)}</td>
+                    </tr>
+                  ))}
+                {borrowings.flatMap(b => b.repayments).length === 0 && (
+                  <tr><td colSpan={5} className="py-6 text-center text-muted-foreground">No repayments recorded yet</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Detail Dialog with Repay Form ── */}
+      <Dialog open={!!selectedBorrowing} onOpenChange={(o) => { if (!o) { setSelectedBorrowing(null); setShowRepayForm(false); } }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           {selectedBorrowing && (
             <>
               <DialogHeader>
@@ -428,14 +497,17 @@ export default function BorrowingsPage() {
 
                 {/* Repayment History */}
                 <div className="space-y-2">
-                  <h4 className="text-sm font-semibold">Repayment History</h4>
+                  <h4 className="text-sm font-semibold">Repayment History ({selectedBorrowing.repayments.length})</h4>
                   {selectedBorrowing.repayments.length === 0 ? (
                     <p className="text-sm text-muted-foreground px-2">No repayments recorded</p>
                   ) : (
-                    <div className="text-sm space-y-1">
+                    <div className="text-sm space-y-1 max-h-40 overflow-y-auto">
                       {selectedBorrowing.repayments.map((r) => (
-                        <div key={r.id} className="flex justify-between px-3 py-1.5 rounded bg-muted/50">
-                          <span className="text-muted-foreground">{r.date}</span>
+                        <div key={r.id} className="flex justify-between items-center px-3 py-2 rounded bg-muted/50">
+                          <div>
+                            <span className="text-muted-foreground">{r.date}</span>
+                            {r.note && <span className="text-xs text-muted-foreground ml-2">— {r.note}</span>}
+                          </div>
                           <span className="font-medium text-success">{fmt(r.amount)}</span>
                         </div>
                       ))}
@@ -449,9 +521,49 @@ export default function BorrowingsPage() {
                   </p>
                 )}
 
-                <Button className="w-full" variant="outline">
-                  <Plus className="w-4 h-4 mr-1" /> Add Repayment
-                </Button>
+                {/* Add Repayment Form */}
+                {showRepayForm ? (
+                  <div className="space-y-3 p-4 rounded-lg border border-primary/20 bg-primary/5">
+                    <h4 className="text-sm font-semibold">Record Repayment</h4>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Amount (₹)</Label>
+                        <Input
+                          type="number"
+                          placeholder="Enter amount"
+                          value={repayAmount}
+                          onChange={(e) => setRepayAmount(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Date</Label>
+                        <Input
+                          type="date"
+                          value={repayDate}
+                          onChange={(e) => setRepayDate(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Note (optional)</Label>
+                      <Input
+                        placeholder="e.g. EMI payment, partial repayment"
+                        value={repayNote}
+                        onChange={(e) => setRepayNote(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button className="flex-1" onClick={handleAddRepayment}>
+                        <HandCoins className="w-4 h-4 mr-1" /> Record Repayment
+                      </Button>
+                      <Button variant="outline" onClick={() => setShowRepayForm(false)}>Cancel</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button className="w-full" variant="outline" onClick={() => setShowRepayForm(true)}>
+                    <Plus className="w-4 h-4 mr-1" /> Add Repayment
+                  </Button>
+                )}
               </div>
             </>
           )}
