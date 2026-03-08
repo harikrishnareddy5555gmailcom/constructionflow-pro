@@ -48,7 +48,7 @@ const InstallPage = () => {
               <CheckCircle className="h-8 w-8 text-primary" />
             </div>
             <CardTitle className="text-2xl">Already Installed!</CardTitle>
-            <CardDescription>ContractFlow is installed on your device. Open it from your home screen.</CardDescription>
+            <CardDescription>SR CONSTRUCTIONS is installed on your device. Open it from your home screen.</CardDescription>
           </CardHeader>
         </Card>
       </div>
