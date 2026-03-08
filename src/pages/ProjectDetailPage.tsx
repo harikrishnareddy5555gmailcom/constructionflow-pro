@@ -117,7 +117,9 @@ export default function ProjectDetailPage() {
   const totalPaymentsAmt = payments.reduce((s, p) => s + p.amount, 0);
   const totalRentalAdvance = rentals.reduce((s, r) => s + (r.advance_paid || 0), 0);
   const totalRentalPaid = rentals.reduce((s, r) => s + r.totalPaid, 0);
-  const projectProfit = ledgerSummary.revenue - ledgerSummary.expenses - ledgerSummary.vendorPayments - ledgerSummary.interest;
+  const totalInvested = ledgerSummary.expenses + ledgerSummary.vendorPayments + ledgerSummary.borrowingCharges + ledgerSummary.interest;
+  const totalReceived = ledgerSummary.clientPayments + ledgerSummary.retentionReleased;
+  const projectProfit = totalReceived - totalInvested;
 
   const handleAddRental = async () => {
     if (!rName) { toast.error("Enter equipment name"); return; }
