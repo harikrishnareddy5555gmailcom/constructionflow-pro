@@ -1,7 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import { PageHeader } from "@/components/PageHeader";
-import { StatCard } from "@/components/StatCard";
-import { StatusBadge } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -98,6 +96,16 @@ const enrichBorrowing = (
   };
 };
 
+/* ─── Mini stat pill for summary row ─── */
+function MiniStat({ label, value, color = "text-foreground" }: { label: string; value: string; color?: string }) {
+  return (
+    <div className="flex flex-col items-center p-3 rounded-xl bg-card border min-w-[120px]">
+      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">{label}</span>
+      <span className={cn("text-sm font-bold", color)}>{value}</span>
+    </div>
+  );
+}
+
 export default function BorrowingsPage() {
   const { canAdmin } = useAuth();
   const [borrowings, setBorrowings] = useState<BorrowingWithDetails[]>([]);
@@ -110,20 +118,17 @@ export default function BorrowingsPage() {
   const [showRepayForm, setShowRepayForm] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
-  // Allocation form
   const [showAllocForm, setShowAllocForm] = useState(false);
   const [allocProjectId, setAllocProjectId] = useState("");
   const [allocAmount, setAllocAmount] = useState("");
   const [allocNote, setAllocNote] = useState("");
 
-  // Interest form
   const [showInterestForm, setShowInterestForm] = useState(false);
   const [intProjectId, setIntProjectId] = useState("");
   const [intAmount, setIntAmount] = useState("");
   const [intPeriodStart, setIntPeriodStart] = useState("");
   const [intPeriodEnd, setIntPeriodEnd] = useState(TODAY);
 
-  // Add form state
   const [newType, setNewType] = useState<"loan" | "credit-card">("loan");
   const [newLender, setNewLender] = useState("");
   const [newAmount, setNewAmount] = useState("");
@@ -226,7 +231,6 @@ export default function BorrowingsPage() {
       toast.error(`Only ${fmt(selectedBorrowing.unallocated)} available to allocate`); return;
     }
     const allocAmt = Number(allocAmount);
-    // Calculate proportional share of charges
     const proportion = selectedBorrowing.borrowed_amount > 0 ? allocAmt / selectedBorrowing.borrowed_amount : 0;
     const proportionalCharges = {
       processingFee: Math.round((selectedBorrowing.processing_fee || 0) * proportion),
@@ -274,108 +278,115 @@ export default function BorrowingsPage() {
     }
   }, [borrowings]);
 
+  const openDetail = (b: BorrowingWithDetails) => {
+    setSelectedBorrowing(b);
+    setShowRepayForm(false);
+    setShowAllocForm(false);
+    setShowInterestForm(false);
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Borrowings" description="Track money source, where invested, interest & repayments">
+      <PageHeader title="Borrowings" description="Track money sources, fund allocation, interest & repayments">
         {canAdmin && (
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="w-4 h-4 mr-1" /> Add Borrowing</Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>Add Borrowing</DialogTitle></DialogHeader>
-            <div className="grid gap-4 py-4">
-              <Tabs value={newType} onValueChange={(v) => setNewType(v as "loan" | "credit-card")}>
-                <TabsList className="w-full">
-                  <TabsTrigger value="loan" className="flex-1">Bank / Personal Loan</TabsTrigger>
-                  <TabsTrigger value="credit-card" className="flex-1">Credit Card</TabsTrigger>
-                </TabsList>
-              </Tabs>
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label>{newType === "credit-card" ? "Credit Card Name" : "Lender Name"}</Label>
-                  <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="w-4 h-4 mr-1" /> Add Borrowing</Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle>Add Borrowing</DialogTitle></DialogHeader>
+              <div className="grid gap-4 py-4">
+                <Tabs value={newType} onValueChange={(v) => setNewType(v as "loan" | "credit-card")}>
+                  <TabsList className="w-full">
+                    <TabsTrigger value="loan" className="flex-1">Bank / Personal Loan</TabsTrigger>
+                    <TabsTrigger value="credit-card" className="flex-1">Credit Card</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label>{newType === "credit-card" ? "Credit Card Name" : "Lender Name"}</Label>
+                    <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Primary Project (optional)</Label>
+                    <Select value={newProjectId} onValueChange={setNewProjectId}>
+                      <SelectTrigger><SelectValue placeholder="General / No project" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">General (no project)</SelectItem>
+                        {projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" placeholder="10,00,000" value={newAmount} onChange={e => setNewAmount(e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label>Monthly Interest (%)</Label><Input type="number" step="0.1" placeholder="1.5" value={newRate} onChange={e => setNewRate(e.target.value)} /></div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5"><Label>Processing Fee</Label><Input type="number" placeholder="0" value={newProcessing} onChange={e => setNewProcessing(e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label>Bank Charges</Label><Input type="number" placeholder="0" value={newBankCharges} onChange={e => setNewBankCharges(e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label>Penalty</Label><Input type="number" placeholder="0" value={newPenalty} onChange={e => setNewPenalty(e.target.value)} /></div>
+                  </div>
+                  <div className="space-y-1.5"><Label>Borrow Date</Label><Input type="date" value={newDate} onChange={e => setNewDate(e.target.value)} /></div>
+                  <div className="space-y-1.5"><Label>Notes</Label><Input placeholder="Optional notes" value={newNotes} onChange={e => setNewNotes(e.target.value)} /></div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label>Primary Project (optional)</Label>
-                  <Select value={newProjectId} onValueChange={setNewProjectId}>
-                    <SelectTrigger><SelectValue placeholder="General / No project" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">General (no project)</SelectItem>
-                      {projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" placeholder="10,00,000" value={newAmount} onChange={e => setNewAmount(e.target.value)} /></div>
-                  <div className="space-y-1.5"><Label>Monthly Interest (%)</Label><Input type="number" step="0.1" placeholder="1.5" value={newRate} onChange={e => setNewRate(e.target.value)} /></div>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1.5"><Label>Processing Fee</Label><Input type="number" placeholder="0" value={newProcessing} onChange={e => setNewProcessing(e.target.value)} /></div>
-                  <div className="space-y-1.5"><Label>Bank Charges</Label><Input type="number" placeholder="0" value={newBankCharges} onChange={e => setNewBankCharges(e.target.value)} /></div>
-                  <div className="space-y-1.5"><Label>Penalty</Label><Input type="number" placeholder="0" value={newPenalty} onChange={e => setNewPenalty(e.target.value)} /></div>
-                </div>
-                <div className="space-y-1.5"><Label>Borrow Date</Label><Input type="date" value={newDate} onChange={e => setNewDate(e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>Notes</Label><Input placeholder="Optional notes" value={newNotes} onChange={e => setNewNotes(e.target.value)} /></div>
+                <Button className="w-full mt-2" onClick={handleAddBorrowing}>Add Borrowing</Button>
               </div>
-              <Button className="w-full mt-2" onClick={handleAddBorrowing}>Add Borrowing</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+            </DialogContent>
+          </Dialog>
         )}
       </PageHeader>
 
-      {/* Cash-in-Hand Hero */}
-      <Card className="bg-primary/5 border-primary/20">
-        <CardContent className="p-4 sm:p-6">
+      {/* ─── Cash In Hand Hero ─── */}
+      <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
+        <CardContent className="p-5">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-primary/10">
-                <Wallet className="w-8 h-8 text-primary" />
+              <div className="p-3 rounded-xl bg-primary/15 shrink-0">
+                <Wallet className="w-7 h-7 text-primary" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground font-medium">Cash In Hand (from Borrowings)</p>
-                <p className="text-2xl sm:text-3xl font-bold">{fmt(totals.unallocated)}</p>
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Cash In Hand (from Borrowings)</p>
+                <p className="text-3xl font-bold tracking-tight mt-0.5">{fmt(totals.unallocated)}</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Net received {fmt(totals.netReceived)} − Allocated {fmt(totals.allocated)}
                 </p>
               </div>
             </div>
-            <div className="flex gap-3">
-              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs py-1 px-3">
-                <Send className="w-3 h-3 mr-1" />
-                Allocated: {fmt(totals.allocated)}
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs py-1.5 px-3 font-medium">
+                <Send className="w-3 h-3 mr-1.5" /> Allocated: {fmt(totals.allocated)}
               </Badge>
-              <Badge variant="outline" className="bg-warning/10 text-warning border-warning/20 text-xs py-1 px-3">
-                <AlertTriangle className="w-3 h-3 mr-1" />
-                Outstanding: {fmt(totals.outstanding)}
+              <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20 text-xs py-1.5 px-3 font-medium">
+                <AlertTriangle className="w-3 h-3 mr-1.5" /> Outstanding: {fmt(totals.outstanding)}
               </Badge>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-        <StatCard title="Total Borrowed" value={fmt(totals.borrowed)} icon={Landmark} variant="accent" />
-        <StatCard title="Charges" value={fmt(totals.charges)} icon={Calculator} variant="warning" />
-        <StatCard title="Net Received" value={fmt(totals.netReceived)} icon={ArrowDownRight} variant="primary" />
-        <StatCard title="Allocated" value={fmt(totals.allocated)} icon={FolderKanban} variant="primary" />
-        <StatCard title="Interest (Est.)" value={fmt(totals.interest)} icon={TrendingDown} variant="warning" />
-        <StatCard title="Interest (Rec.)" value={fmt(totals.interestRecorded)} icon={TrendingDown} variant="warning" />
-        <StatCard title="Repaid" value={fmt(totals.repaid)} icon={ArrowUpRight} variant="success" />
-        <StatCard title="Outstanding" value={fmt(totals.outstanding)} icon={Banknote} variant="default" />
+      {/* ─── Summary Stats ─── */}
+      <div className="overflow-x-auto pb-2">
+        <div className="flex gap-3 min-w-max">
+          <MiniStat label="Total Borrowed" value={fmt(totals.borrowed)} />
+          <MiniStat label="Charges" value={fmt(totals.charges)} color="text-warning" />
+          <MiniStat label="Net Received" value={fmt(totals.netReceived)} color="text-primary" />
+          <MiniStat label="Allocated" value={fmt(totals.allocated)} color="text-primary" />
+          <MiniStat label="Interest (Est.)" value={fmt(totals.interest)} color="text-warning" />
+          <MiniStat label="Interest (Rec.)" value={fmt(totals.interestRecorded)} color="text-warning" />
+          <MiniStat label="Repaid" value={fmt(totals.repaid)} color="text-success" />
+          <MiniStat label="Outstanding" value={fmt(totals.outstanding)} color="text-destructive" />
+        </div>
       </div>
 
-      {/* Fund Allocation Summary by Project */}
+      {/* ─── Fund Allocation Summary ─── */}
       {totals.allocated > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <FolderKanban className="w-4 h-4" /> Where Money Was Invested (Fund Allocations)
+            <CardTitle className="text-sm flex items-center gap-2">
+              <FolderKanban className="w-4 h-4 text-primary" /> Where Money Was Invested
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-0">
             <div className="space-y-2">
               {(() => {
                 const byProject: Record<string, { name: string; amount: number; charges: number; sources: string[] }> = {};
@@ -389,7 +400,7 @@ export default function BorrowingsPage() {
                   });
                 });
                 return Object.entries(byProject).map(([pid, data]) => (
-                  <div key={pid} className="flex justify-between items-center py-2.5 px-3 rounded-lg bg-muted/50">
+                  <div key={pid} className="flex justify-between items-center py-2.5 px-4 rounded-lg bg-muted/50 border">
                     <div>
                       <p className="font-medium text-sm">{data.name}</p>
                       <p className="text-xs text-muted-foreground">
@@ -405,8 +416,8 @@ export default function BorrowingsPage() {
                 ));
               })()}
               <Separator />
-              <div className="flex justify-between font-bold px-3">
-                <span>Total Allocated to Projects</span>
+              <div className="flex justify-between font-bold px-4 text-sm">
+                <span>Total Allocated</span>
                 <span className="text-primary">{fmt(totals.allocated)}</span>
               </div>
             </div>
@@ -414,53 +425,80 @@ export default function BorrowingsPage() {
         </Card>
       )}
 
-      {/* Borrowings Table */}
+      {/* ─── Borrowings List ─── */}
       <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">All Borrowings</CardTitle></CardHeader>
-        <CardContent>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">All Borrowings</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
           {loading ? (
             <p className="text-center text-muted-foreground py-8">Loading...</p>
           ) : borrowings.length === 0 ? (
             <p className="text-center text-muted-foreground py-8">No borrowings yet.</p>
           ) : (
-            <div className="overflow-x-auto -mx-4 sm:mx-0">
-              <table className="w-full text-sm min-w-[900px]">
-                <thead>
-                  <tr className="border-b">
-                    {["Type", "Lender", "Project", "Borrowed", "Charges", "Net", "Allocated", "Rate/M", "Interest", "Repaid", "Balance"].map(h => (
-                      <th key={h} className="text-left py-3 px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {borrowings.map((b) => (
-                    <tr key={b.id} className="border-b last:border-0 hover:bg-muted/50 transition-colors cursor-pointer"
-                      onClick={() => { setSelectedBorrowing(b); setShowRepayForm(false); setShowAllocForm(false); setShowInterestForm(false); }}>
-                      <td className="py-3 px-2">
-                        <Badge variant="outline" className={cn("text-[11px]",
-                          b.type === "credit-card" ? "bg-accent/10 text-accent border-accent/20" : "bg-primary/10 text-primary border-primary/20"
-                        )}>{b.type === "credit-card" ? "CC" : "Loan"}</Badge>
-                      </td>
-                      <td className="py-3 px-2 font-medium max-w-[120px] truncate">{b.lender}</td>
-                      <td className="py-3 px-2 text-xs text-muted-foreground max-w-[100px] truncate">{b.projectName || "General"}</td>
-                      <td className="py-3 px-2">{fmt(b.borrowed_amount)}</td>
-                      <td className="py-3 px-2 text-warning">{fmt(b.totalCharges)}</td>
-                      <td className="py-3 px-2 text-primary font-medium">{fmt(b.netReceived)}</td>
-                      <td className="py-3 px-2">{fmt(b.totalAllocated)}</td>
-                      <td className="py-3 px-2">{b.monthly_rate}%</td>
-                      <td className="py-3 px-2 text-warning">{fmt(b.interestAccrued)}</td>
-                      <td className="py-3 px-2 text-success">{fmt(b.totalRepaid)}</td>
-                      <td className="py-3 px-2 font-semibold">{fmt(b.outstandingBalance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-3">
+              {borrowings.map((b) => (
+                <div
+                  key={b.id}
+                  onClick={() => openDetail(b)}
+                  className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border bg-card hover:bg-muted/40 transition-colors cursor-pointer"
+                >
+                  {/* Left: Type + Lender + Project */}
+                  <div className="flex items-center gap-3 sm:min-w-[200px]">
+                    <div className={cn(
+                      "w-10 h-10 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold",
+                      b.type === "credit-card" ? "bg-accent/10 text-accent" : "bg-primary/10 text-primary"
+                    )}>
+                      {b.type === "credit-card" ? <CreditCardIcon className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm truncate">{b.lender}</p>
+                      <p className="text-xs text-muted-foreground truncate">{b.projectName || "General"}</p>
+                    </div>
+                  </div>
+
+                  {/* Middle: Key numbers */}
+                  <div className="flex flex-wrap gap-x-5 gap-y-1 flex-1 text-xs">
+                    <div>
+                      <span className="text-muted-foreground">Borrowed: </span>
+                      <span className="font-semibold">{fmt(b.borrowed_amount)}</span>
+                    </div>
+                    {b.totalCharges > 0 && (
+                      <div>
+                        <span className="text-muted-foreground">Charges: </span>
+                        <span className="font-semibold text-warning">{fmt(b.totalCharges)}</span>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-muted-foreground">Net: </span>
+                      <span className="font-semibold text-primary">{fmt(b.netReceived)}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Allocated: </span>
+                      <span className="font-semibold">{fmt(b.totalAllocated)}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Rate: </span>
+                      <span className="font-semibold">{b.monthly_rate}%/m</span>
+                    </div>
+                  </div>
+
+                  {/* Right: Outstanding */}
+                  <div className="text-right sm:min-w-[140px] shrink-0">
+                    <p className="text-[10px] text-muted-foreground uppercase">Outstanding</p>
+                    <p className="font-bold text-sm text-destructive">{fmt(b.outstandingBalance)}</p>
+                    {b.totalRepaid > 0 && (
+                      <p className="text-[10px] text-success">Repaid: {fmt(b.totalRepaid)}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Detail Dialog */}
+      {/* ─── Detail Dialog ─── */}
       <Dialog open={!!selectedBorrowing} onOpenChange={(o) => { if (!o) { setSelectedBorrowing(null); setShowRepayForm(false); setShowAllocForm(false); setShowInterestForm(false); } }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           {selectedBorrowing && (
@@ -474,105 +512,113 @@ export default function BorrowingsPage() {
                   )}
                 </DialogTitle>
               </DialogHeader>
+
               <div className="space-y-4 py-2">
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="p-3 rounded-lg bg-muted/50">
-                    <p className="text-xs text-muted-foreground">Borrowed</p>
-                    <p className="font-bold text-lg">{fmt(selectedBorrowing.borrowed_amount)}</p>
+                {/* Top metrics */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-muted/50 border">
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Borrowed</p>
+                    <p className="font-bold text-lg mt-0.5">{fmt(selectedBorrowing.borrowed_amount)}</p>
                   </div>
-                  <div className="p-3 rounded-lg bg-muted/50">
-                    <p className="text-xs text-muted-foreground">Net Received</p>
-                    <p className="font-bold text-lg text-primary">{fmt(selectedBorrowing.netReceived)}</p>
+                  <div className="p-3 rounded-xl bg-primary/5 border border-primary/20">
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Net Received</p>
+                    <p className="font-bold text-lg text-primary mt-0.5">{fmt(selectedBorrowing.netReceived)}</p>
                   </div>
                 </div>
 
-                {/* Charges */}
-                <div className="space-y-2">
-                  <h4 className="text-sm font-semibold">Charges & Distribution</h4>
-                  <div className="text-sm space-y-1.5">
-                    <div className="flex justify-between px-2"><span className="text-muted-foreground">Processing Fee</span><span>{fmt(selectedBorrowing.processing_fee || 0)}</span></div>
-                    <div className="flex justify-between px-2"><span className="text-muted-foreground">Bank Charges</span><span>{fmt(selectedBorrowing.bank_charges || 0)}</span></div>
-                    <div className="flex justify-between px-2"><span className="text-muted-foreground">Penalty</span><span>{fmt(selectedBorrowing.penalty_charges || 0)}</span></div>
-                    <Separator />
-                    <div className="flex justify-between px-2 font-semibold"><span>Total Charges</span><span className="text-warning">{fmt(selectedBorrowing.totalCharges)}</span></div>
-                  </div>
-                  {selectedBorrowing.totalCharges > 0 && selectedBorrowing.allocations.length > 0 && (
-                    <div className="mt-2 p-2 rounded-lg bg-warning/5 text-xs space-y-1">
-                      <p className="font-semibold text-warning">Charge Distribution by Project:</p>
-                      {(() => {
-                        const chargesByProject: Record<string, { name: string; share: number }> = {};
-                        selectedBorrowing.allocations.forEach(a => {
-                          const prop = selectedBorrowing.borrowed_amount > 0 ? a.amount / selectedBorrowing.borrowed_amount : 0;
-                          const share = Math.round(selectedBorrowing.totalCharges * prop);
-                          if (!chargesByProject[a.project_id]) chargesByProject[a.project_id] = { name: a.projectName || "—", share: 0 };
-                          chargesByProject[a.project_id].share += share;
-                        });
-                        return Object.values(chargesByProject).map((d, i) => (
-                          <div key={i} className="flex justify-between px-1">
-                            <span>{d.name}</span>
-                            <span className="font-medium text-warning">{fmt(d.share)}</span>
-                          </div>
-                        ));
-                      })()}
-                      {selectedBorrowing.unallocated > 0 && (
-                        <div className="flex justify-between px-1 text-muted-foreground">
-                          <span>Unallocated ({(selectedBorrowing.unallocated / selectedBorrowing.borrowed_amount * 100).toFixed(0)}%)</span>
-                          <span>{fmt(Math.round(selectedBorrowing.totalCharges * (selectedBorrowing.unallocated / selectedBorrowing.borrowed_amount)))}</span>
-                        </div>
+                {/* Charges breakdown */}
+                {selectedBorrowing.totalCharges > 0 && (
+                  <div className="rounded-xl border p-3 space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Charges Breakdown</h4>
+                    <div className="text-sm space-y-1.5">
+                      {(selectedBorrowing.processing_fee || 0) > 0 && (
+                        <div className="flex justify-between"><span className="text-muted-foreground">Processing Fee</span><span>{fmt(selectedBorrowing.processing_fee || 0)}</span></div>
                       )}
+                      {(selectedBorrowing.bank_charges || 0) > 0 && (
+                        <div className="flex justify-between"><span className="text-muted-foreground">Bank Charges</span><span>{fmt(selectedBorrowing.bank_charges || 0)}</span></div>
+                      )}
+                      {(selectedBorrowing.penalty_charges || 0) > 0 && (
+                        <div className="flex justify-between"><span className="text-muted-foreground">Penalty</span><span>{fmt(selectedBorrowing.penalty_charges || 0)}</span></div>
+                      )}
+                      <Separator />
+                      <div className="flex justify-between font-semibold"><span>Total Charges</span><span className="text-warning">{fmt(selectedBorrowing.totalCharges)}</span></div>
                     </div>
-                  )}
+
+                    {selectedBorrowing.allocations.length > 0 && (
+                      <div className="mt-2 p-2.5 rounded-lg bg-warning/5 border border-warning/10 text-xs space-y-1">
+                        <p className="font-semibold text-warning text-[10px] uppercase tracking-wider">Charge Distribution by Project</p>
+                        {(() => {
+                          const chargesByProject: Record<string, { name: string; share: number }> = {};
+                          selectedBorrowing.allocations.forEach(a => {
+                            const prop = selectedBorrowing.borrowed_amount > 0 ? a.amount / selectedBorrowing.borrowed_amount : 0;
+                            const share = Math.round(selectedBorrowing.totalCharges * prop);
+                            if (!chargesByProject[a.project_id]) chargesByProject[a.project_id] = { name: a.projectName || "—", share: 0 };
+                            chargesByProject[a.project_id].share += share;
+                          });
+                          return Object.values(chargesByProject).map((d, i) => (
+                            <div key={i} className="flex justify-between">
+                              <span>{d.name}</span>
+                              <span className="font-medium text-warning">{fmt(d.share)}</span>
+                            </div>
+                          ));
+                        })()}
+                        {selectedBorrowing.unallocated > 0 && (
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Unallocated ({(selectedBorrowing.unallocated / selectedBorrowing.borrowed_amount * 100).toFixed(0)}%)</span>
+                            <span>{fmt(Math.round(selectedBorrowing.totalCharges * (selectedBorrowing.unallocated / selectedBorrowing.borrowed_amount)))}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Quick metrics */}
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  <div className="p-2.5 rounded-lg bg-warning/5 border border-warning/10">
+                    <p className="text-[9px] text-muted-foreground uppercase">Interest</p>
+                    <p className="font-bold text-warning text-xs mt-0.5">{fmt(selectedBorrowing.interestAccrued)}</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-success/5 border border-success/10">
+                    <p className="text-[9px] text-muted-foreground uppercase">Repaid</p>
+                    <p className="font-bold text-success text-xs mt-0.5">{fmt(selectedBorrowing.totalRepaid)}</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-primary/5 border border-primary/10">
+                    <p className="text-[9px] text-muted-foreground uppercase">Allocated</p>
+                    <p className="font-bold text-primary text-xs mt-0.5">{fmt(selectedBorrowing.totalAllocated)}</p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-destructive/5 border border-destructive/10">
+                    <p className="text-[9px] text-muted-foreground uppercase">Balance</p>
+                    <p className="font-bold text-destructive text-xs mt-0.5">{fmt(selectedBorrowing.outstandingBalance)}</p>
+                  </div>
                 </div>
 
-                {/* Key metrics */}
-                <div className="grid grid-cols-4 gap-2 text-sm text-center">
-                  <div className="p-2 rounded-lg bg-warning/5">
-                    <p className="text-[10px] text-muted-foreground">Interest</p>
-                    <p className="font-bold text-warning text-xs">{fmt(selectedBorrowing.interestAccrued)}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-success/5">
-                    <p className="text-[10px] text-muted-foreground">Repaid</p>
-                    <p className="font-bold text-success text-xs">{fmt(selectedBorrowing.totalRepaid)}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-primary/5">
-                    <p className="text-[10px] text-muted-foreground">Allocated</p>
-                    <p className="font-bold text-primary text-xs">{fmt(selectedBorrowing.totalAllocated)}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-destructive/5">
-                    <p className="text-[10px] text-muted-foreground">Outstanding</p>
-                    <p className="font-bold text-destructive text-xs">{fmt(selectedBorrowing.outstandingBalance)}</p>
-                  </div>
-                </div>
-
-                {/* Fund Allocations */}
+                {/* Fund Allocations section */}
                 <div className="space-y-2">
-                  <h4 className="text-sm font-semibold flex items-center gap-2">
-                    <Send className="w-3 h-3" /> Fund Allocations ({selectedBorrowing.allocations.length})
-                    <Badge variant="outline" className="text-[10px] ml-auto">
-                      Unallocated: {fmt(selectedBorrowing.unallocated)}
-                    </Badge>
-                  </h4>
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Send className="w-3 h-3" /> Fund Allocations ({selectedBorrowing.allocations.length})
+                    </h4>
+                    <Badge variant="outline" className="text-[10px]">Free: {fmt(selectedBorrowing.unallocated)}</Badge>
+                  </div>
                   {selectedBorrowing.allocations.length === 0 ? (
-                    <p className="text-sm text-muted-foreground px-2">No allocations yet – money not assigned to any project</p>
+                    <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 text-center">No allocations yet</p>
                   ) : (
-                    <div className="text-sm space-y-1 max-h-40 overflow-y-auto">
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
                       {selectedBorrowing.allocations.map(a => {
                         const prop = selectedBorrowing.borrowed_amount > 0 ? a.amount / selectedBorrowing.borrowed_amount : 0;
                         const propCharges = Math.round(selectedBorrowing.totalCharges * prop);
                         return (
-                          <div key={a.id} className="px-3 py-2 rounded bg-muted/50">
-                            <div className="flex justify-between">
-                              <div>
+                          <div key={a.id} className="px-3 py-2 rounded-lg bg-muted/50 border text-sm">
+                            <div className="flex justify-between items-center">
+                              <div className="min-w-0">
                                 <span className="font-medium">{a.projectName}</span>
                                 <span className="text-xs text-muted-foreground ml-2">{a.date}</span>
-                                {a.note && <span className="text-xs text-muted-foreground ml-1">— {a.note}</span>}
                               </div>
-                              <span className="font-medium text-primary">{fmt(a.amount)}</span>
+                              <span className="font-semibold text-primary shrink-0 ml-2">{fmt(a.amount)}</span>
                             </div>
                             {propCharges > 0 && (
-                              <p className="text-[10px] text-warning mt-0.5">
-                                Bears {fmt(propCharges)} charges ({(prop * 100).toFixed(0)}% of {fmt(selectedBorrowing.totalCharges)})
-                              </p>
+                              <p className="text-[10px] text-warning mt-0.5">Bears {fmt(propCharges)} charges</p>
                             )}
                           </div>
                         );
@@ -581,28 +627,32 @@ export default function BorrowingsPage() {
                   )}
                 </div>
 
-                {/* Interest Entries */}
-                <div className="space-y-2">
-                  <h4 className="text-sm font-semibold">Interest Recorded ({selectedBorrowing.interestEntries.length})</h4>
-                  {selectedBorrowing.interestEntries.length > 0 && (
-                    <div className="text-sm space-y-1 max-h-32 overflow-y-auto">
+                {/* Interest entries */}
+                {selectedBorrowing.interestEntries.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Interest Recorded ({selectedBorrowing.interestEntries.length})
+                    </h4>
+                    <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.interestEntries.map(i => (
-                        <div key={i.id} className="flex justify-between px-3 py-2 rounded bg-warning/5">
+                        <div key={i.id} className="flex justify-between px-3 py-2 rounded-lg bg-warning/5 border border-warning/10 text-sm">
                           <span className="text-muted-foreground">{i.period_start} → {i.period_end}</span>
                           <span className="font-medium text-warning">{fmt(i.amount)}</span>
                         </div>
                       ))}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Repayments */}
-                <div className="space-y-2">
-                  <h4 className="text-sm font-semibold">Repayments ({selectedBorrowing.repayments.length})</h4>
-                  {selectedBorrowing.repayments.length > 0 && (
-                    <div className="text-sm space-y-1 max-h-32 overflow-y-auto">
+                {selectedBorrowing.repayments.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Repayments ({selectedBorrowing.repayments.length})
+                    </h4>
+                    <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.repayments.map(r => (
-                        <div key={r.id} className="flex justify-between px-3 py-2 rounded bg-muted/50">
+                        <div key={r.id} className="flex justify-between px-3 py-2 rounded-lg bg-muted/50 border text-sm">
                           <div>
                             <span className="text-muted-foreground">{r.date}</span>
                             {r.note && <span className="text-xs text-muted-foreground ml-2">— {r.note}</span>}
@@ -611,12 +661,12 @@ export default function BorrowingsPage() {
                         </div>
                       ))}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Action forms */}
                 {showAllocForm ? (
-                  <div className="space-y-3 p-4 rounded-lg border border-primary/20 bg-primary/5">
+                  <div className="space-y-3 p-4 rounded-xl border border-primary/20 bg-primary/5">
                     <h4 className="text-sm font-semibold">Allocate Funds to Project</h4>
                     <p className="text-xs text-muted-foreground">Available: {fmt(selectedBorrowing.unallocated)}</p>
                     <Select value={allocProjectId} onValueChange={setAllocProjectId}>
@@ -635,11 +685,10 @@ export default function BorrowingsPage() {
                     </div>
                   </div>
                 ) : showInterestForm ? (
-                  <div className="space-y-3 p-4 rounded-lg border border-warning/20 bg-warning/5">
+                  <div className="space-y-3 p-4 rounded-xl border border-warning/20 bg-warning/5">
                     <h4 className="text-sm font-semibold">Record Interest Charge</h4>
                     <Select value={intProjectId} onValueChange={(v) => {
                       setIntProjectId(v);
-                      // Auto-calculate interest for selected project
                       if (selectedBorrowing && v && v !== "none" && intPeriodStart && intPeriodEnd) {
                         const allocForProject = selectedBorrowing.allocations
                           .filter(a => a.project_id === v)
@@ -666,7 +715,6 @@ export default function BorrowingsPage() {
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5"><Label className="text-xs">Period Start</Label><Input type="date" value={intPeriodStart} onChange={e => {
                         setIntPeriodStart(e.target.value);
-                        // Auto-recalculate
                         if (selectedBorrowing && intProjectId && intProjectId !== "none" && e.target.value && intPeriodEnd) {
                           const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
                           const days = daysBetween(e.target.value, intPeriodEnd);
@@ -683,7 +731,7 @@ export default function BorrowingsPage() {
                       }} /></div>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Interest Amount (₹) — auto-calculated or enter manually</Label>
+                      <Label className="text-xs">Interest Amount (₹) — auto-calculated or manual</Label>
                       <Input type="number" value={intAmount} onChange={e => setIntAmount(e.target.value)} />
                       {intProjectId && intProjectId !== "none" && selectedBorrowing && (
                         <p className="text-[10px] text-muted-foreground">
@@ -698,7 +746,7 @@ export default function BorrowingsPage() {
                     </div>
                   </div>
                 ) : showRepayForm ? (
-                  <div className="space-y-3 p-4 rounded-lg border border-success/20 bg-success/5">
+                  <div className="space-y-3 p-4 rounded-xl border border-success/20 bg-success/5">
                     <h4 className="text-sm font-semibold">Record Repayment</h4>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5"><Label className="text-xs">Amount (₹)</Label><Input type="number" value={repayAmount} onChange={e => setRepayAmount(e.target.value)} /></div>
@@ -712,13 +760,13 @@ export default function BorrowingsPage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-3 gap-2">
-                    <Button variant="outline" size="sm" onClick={() => { setShowAllocForm(true); setShowRepayForm(false); setShowInterestForm(false); }}>
+                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowAllocForm(true); setShowRepayForm(false); setShowInterestForm(false); }}>
                       <Send className="w-3 h-3 mr-1" /> Allocate
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => { setShowInterestForm(true); setShowAllocForm(false); setShowRepayForm(false); }}>
+                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowInterestForm(true); setShowAllocForm(false); setShowRepayForm(false); }}>
                       <TrendingDown className="w-3 h-3 mr-1" /> Interest
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => { setShowRepayForm(true); setShowAllocForm(false); setShowInterestForm(false); }}>
+                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowRepayForm(true); setShowAllocForm(false); setShowInterestForm(false); }}>
                       <HandCoins className="w-3 h-3 mr-1" /> Repay
                     </Button>
                   </div>
