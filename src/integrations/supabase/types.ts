@@ -14,6 +14,86 @@ export type Database = {
   }
   public: {
     Tables: {
+      activity_logs: {
+        Row: {
+          action: string
+          created_at: string
+          detail: string | null
+          entity_id: string | null
+          entity_type: string | null
+          id: string
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          detail?: string | null
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          detail?: string | null
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
+      bills: {
+        Row: {
+          amount: number
+          bill_number: string
+          created_at: string
+          date: string
+          id: string
+          notes: string | null
+          payable_amount: number | null
+          project_id: string | null
+          retention_amount: number | null
+          retention_percent: number | null
+          status: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          bill_number: string
+          created_at?: string
+          date: string
+          id?: string
+          notes?: string | null
+          payable_amount?: number | null
+          project_id?: string | null
+          retention_amount?: number | null
+          retention_percent?: number | null
+          status?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          bill_number?: string
+          created_at?: string
+          date?: string
+          id?: string
+          notes?: string | null
+          payable_amount?: number | null
+          project_id?: string | null
+          retention_amount?: number | null
+          retention_percent?: number | null
+          status?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bills_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       borrowings: {
         Row: {
           bank_charges: number | null
@@ -156,6 +236,30 @@ export type Database = {
           },
         ]
       }
+      partners: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          phone: string | null
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          phone?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          phone?: string | null
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount: number
@@ -190,6 +294,45 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "payments_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profit_shares: {
+        Row: {
+          created_at: string
+          id: string
+          partner_id: string
+          project_id: string
+          share_percent: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          partner_id: string
+          project_id: string
+          share_percent?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          partner_id?: string
+          project_id?: string
+          share_percent?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profit_shares_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profit_shares_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
@@ -308,6 +451,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      vendors: {
+        Row: {
+          address: string | null
+          balance: number | null
+          created_at: string
+          id: string
+          name: string
+          phone: string | null
+          updated_at: string
+          work_type: string | null
+        }
+        Insert: {
+          address?: string | null
+          balance?: number | null
+          created_at?: string
+          id?: string
+          name: string
+          phone?: string | null
+          updated_at?: string
+          work_type?: string | null
+        }
+        Update: {
+          address?: string | null
+          balance?: number | null
+          created_at?: string
+          id?: string
+          name?: string
+          phone?: string | null
+          updated_at?: string
+          work_type?: string | null
+        }
+        Relationships: []
       }
       work_log_images: {
         Row: {

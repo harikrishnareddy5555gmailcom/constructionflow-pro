@@ -1,39 +1,67 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/PageHeader";
-import { DataTable } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Plus, Search, Phone, MapPin } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
-const mockVendors = [
-  { id: 1, name: "Krishna Steel Traders", phone: "9876543210", workType: "Steel Supply", address: "Andheri, Mumbai", balance: "₹3,50,000" },
-  { id: 2, name: "Raj Construction Co.", phone: "9988776655", workType: "Mason Work", address: "Thane, Mumbai", balance: "₹1,20,000" },
-  { id: 3, name: "Metro Electricals", phone: "9112233445", workType: "Electrical", address: "Pune", balance: "₹85,000" },
-  { id: 4, name: "Ganesh Transport", phone: "9556677889", workType: "Transport", address: "Nashik", balance: "₹2,10,000" },
-];
+const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function VendorsPage() {
+  const [vendors, setVendors] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const filtered = mockVendors.filter((v) => v.name.toLowerCase().includes(search.toLowerCase()));
+  const [addOpen, setAddOpen] = useState(false);
+  const [vName, setVName] = useState("");
+  const [vPhone, setVPhone] = useState("");
+  const [vWorkType, setVWorkType] = useState("");
+  const [vAddress, setVAddress] = useState("");
+
+  const fetchData = async () => {
+    setLoading(true);
+    const { data } = await supabase.from("vendors").select("*").order("name");
+    setVendors(data || []);
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchData(); }, []);
+
+  const filtered = vendors.filter(v => v.name.toLowerCase().includes(search.toLowerCase()));
+
+  const handleAdd = async () => {
+    if (!vName) { toast.error("Enter vendor name"); return; }
+    const { error } = await supabase.from("vendors").insert({
+      name: vName,
+      phone: vPhone || null,
+      work_type: vWorkType || null,
+      address: vAddress || null,
+    });
+    if (error) { toast.error("Failed to add vendor"); return; }
+    toast.success("Vendor added");
+    setAddOpen(false);
+    setVName(""); setVPhone(""); setVWorkType(""); setVAddress("");
+    fetchData();
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader title="Vendors" description="Manage contractors and suppliers">
-        <Dialog>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Vendor</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Add Vendor</DialogTitle></DialogHeader>
             <div className="grid gap-4 py-4">
-              <div className="space-y-2"><Label>Vendor Name</Label><Input placeholder="Enter vendor name" /></div>
-              <div className="space-y-2"><Label>Phone</Label><Input placeholder="Enter phone number" /></div>
-              <div className="space-y-2"><Label>Work Type</Label><Input placeholder="e.g. Steel Supply" /></div>
-              <div className="space-y-2"><Label>Address</Label><Input placeholder="Enter address" /></div>
-              <Button className="w-full mt-2">Add Vendor</Button>
+              <div className="space-y-2"><Label>Vendor Name</Label><Input placeholder="Enter vendor name" value={vName} onChange={e => setVName(e.target.value)} /></div>
+              <div className="space-y-2"><Label>Phone</Label><Input placeholder="Enter phone number" value={vPhone} onChange={e => setVPhone(e.target.value)} /></div>
+              <div className="space-y-2"><Label>Work Type</Label><Input placeholder="e.g. Steel Supply" value={vWorkType} onChange={e => setVWorkType(e.target.value)} /></div>
+              <div className="space-y-2"><Label>Address</Label><Input placeholder="Enter address" value={vAddress} onChange={e => setVAddress(e.target.value)} /></div>
+              <Button className="w-full mt-2" onClick={handleAdd}>Add Vendor</Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -44,24 +72,30 @@ export default function VendorsPage() {
         <Input placeholder="Search vendors..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {filtered.map((vendor) => (
-          <Card key={vendor.id} className="animate-fade-in">
-            <CardContent className="p-5">
-              <h3 className="font-semibold text-sm mb-1">{vendor.name}</h3>
-              <p className="text-xs text-muted-foreground mb-3">{vendor.workType}</p>
-              <div className="space-y-1.5 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2"><Phone className="w-3.5 h-3.5" />{vendor.phone}</div>
-                <div className="flex items-center gap-2"><MapPin className="w-3.5 h-3.5" />{vendor.address}</div>
-              </div>
-              <div className="mt-3 pt-3 border-t">
-                <p className="text-xs text-muted-foreground">Outstanding Balance</p>
-                <p className="text-sm font-bold text-primary">{vendor.balance}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {loading ? (
+        <p className="text-center text-muted-foreground py-8">Loading...</p>
+      ) : filtered.length === 0 ? (
+        <p className="text-center text-muted-foreground py-8">No vendors yet. Add your first vendor above.</p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((vendor) => (
+            <Card key={vendor.id} className="animate-fade-in">
+              <CardContent className="p-5">
+                <h3 className="font-semibold text-sm mb-1">{vendor.name}</h3>
+                <p className="text-xs text-muted-foreground mb-3">{vendor.work_type || "—"}</p>
+                <div className="space-y-1.5 text-xs text-muted-foreground">
+                  {vendor.phone && <div className="flex items-center gap-2"><Phone className="w-3.5 h-3.5" />{vendor.phone}</div>}
+                  {vendor.address && <div className="flex items-center gap-2"><MapPin className="w-3.5 h-3.5" />{vendor.address}</div>}
+                </div>
+                <div className="mt-3 pt-3 border-t">
+                  <p className="text-xs text-muted-foreground">Outstanding Balance</p>
+                  <p className="text-sm font-bold text-primary">{fmt(vendor.balance || 0)}</p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

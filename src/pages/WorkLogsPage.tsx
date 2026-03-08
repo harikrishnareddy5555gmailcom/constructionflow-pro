@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight, Check, X, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
@@ -26,8 +26,10 @@ export default function WorkLogsPage() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [addOpen, setAddOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadLogId, setUploadLogId] = useState<string | null>(null);
 
-  // Add form
   const [newProjectId, setNewProjectId] = useState("");
   const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
   const [newDescription, setNewDescription] = useState("");
@@ -47,7 +49,7 @@ export default function WorkLogsPage() {
     const enriched = (logs || []).map(l => ({
       ...l,
       images: imagesByLog[l.id] || [],
-      projectName: (proj || []).find(p => p.id === l.project_id)?.name || "Unknown Project",
+      projectName: (proj || []).find(p => p.id === l.project_id)?.name || "No Project",
     }));
     setWorkLogs(enriched);
     setLoading(false);
@@ -68,6 +70,54 @@ export default function WorkLogsPage() {
     setAddOpen(false);
     setNewDescription("");
     fetchData();
+  };
+
+  const handleStatusChange = async (logId: string, newStatus: string) => {
+    const { error } = await supabase.from("work_logs").update({ status: newStatus }).eq("id", logId);
+    if (error) { toast.error("Failed to update status"); return; }
+    toast.success(`Work log ${newStatus.toLowerCase()}`);
+    fetchData();
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || !uploadLogId) return;
+    setUploading(true);
+    const files = Array.from(e.target.files);
+    
+    for (const file of files) {
+      const ext = file.name.split(".").pop();
+      const filePath = `${uploadLogId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from("work-log-images")
+        .upload(filePath, file);
+      
+      if (uploadError) {
+        toast.error(`Failed to upload ${file.name}`);
+        continue;
+      }
+      
+      const { data: { publicUrl } } = supabase.storage
+        .from("work-log-images")
+        .getPublicUrl(filePath);
+      
+      await supabase.from("work_log_images").insert({
+        work_log_id: uploadLogId,
+        image_url: publicUrl,
+        caption: file.name,
+      });
+    }
+    
+    setUploading(false);
+    setUploadLogId(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    toast.success(`${files.length} image(s) uploaded`);
+    fetchData();
+  };
+
+  const triggerUpload = (logId: string) => {
+    setUploadLogId(logId);
+    setTimeout(() => fileInputRef.current?.click(), 100);
   };
 
   const openGallery = (images: string[], startIdx = 0) => {
@@ -110,6 +160,16 @@ export default function WorkLogsPage() {
         </Dialog>
       </PageHeader>
 
+      {/* Hidden file input for image uploads */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={handleImageUpload}
+      />
+
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>
       ) : workLogs.length === 0 ? (
@@ -134,6 +194,40 @@ export default function WorkLogsPage() {
                         </Badge>
                       )}
                     </div>
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      title="Upload images"
+                      disabled={uploading}
+                      onClick={() => triggerUpload(log.id)}
+                    >
+                      <Upload className="w-4 h-4" />
+                    </Button>
+                    {log.status === "Pending" && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-success hover:text-success hover:bg-success/10"
+                          title="Approve"
+                          onClick={() => handleStatusChange(log.id, "Approved")}
+                        >
+                          <Check className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          title="Reject"
+                          onClick={() => handleStatusChange(log.id, "Rejected")}
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
 
