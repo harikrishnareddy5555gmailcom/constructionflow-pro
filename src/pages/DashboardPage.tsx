@@ -1,103 +1,145 @@
+import { useEffect, useState } from "react";
 import { StatCard } from "@/components/StatCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable, StatusBadge } from "@/components/DataTable";
 import {
   FolderKanban, Receipt, Landmark, CreditCard,
-  TrendingUp, AlertCircle, CheckCircle2, Clock
+  TrendingUp, AlertCircle, Wallet
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell
+  ResponsiveContainer, PieChart, Pie, Cell
 } from "recharts";
+import { supabase } from "@/integrations/supabase/client";
 
-const monthlyData = [
-  { month: "Jan", expenses: 320000, income: 450000 },
-  { month: "Feb", expenses: 280000, income: 520000 },
-  { month: "Mar", expenses: 410000, income: 380000 },
-  { month: "Apr", expenses: 350000, income: 600000 },
-  { month: "May", expenses: 390000, income: 550000 },
-  { month: "Jun", expenses: 440000, income: 700000 },
-];
-
-const projectStatusData = [
-  { name: "In Progress", value: 5, color: "hsl(200, 80%, 45%)" },
-  { name: "Completed", value: 8, color: "hsl(142, 72%, 35%)" },
-  { name: "On Hold", value: 2, color: "hsl(45, 93%, 47%)" },
-  { name: "Not Started", value: 3, color: "hsl(215, 10%, 45%)" },
-];
-
-const recentProjects = [
-  { name: "Highway Bridge Section A", client: "NHAI", status: "In Progress", value: "₹2.5 Cr" },
-  { name: "Commercial Complex Phase 2", client: "Metro Developers", status: "In Progress", value: "₹4.8 Cr" },
-  { name: "Residential Tower B", client: "Sunrise Builders", status: "Completed", value: "₹1.2 Cr" },
-  { name: "Water Treatment Plant", client: "Municipal Corp", status: "On Hold", value: "₹3.1 Cr" },
-  { name: "School Renovation", client: "ABC Trust", status: "Not Started", value: "₹0.8 Cr" },
-];
+const projectStatusColors: Record<string, string> = {
+  "In Progress": "hsl(200, 80%, 45%)",
+  "Completed": "hsl(142, 72%, 35%)",
+  "On Hold": "hsl(45, 93%, 47%)",
+  "Not Started": "hsl(215, 10%, 45%)",
+};
 
 const projectColumns = [
   { key: "name", label: "Project" },
   { key: "client", label: "Client" },
-  { key: "value", label: "Contract Value" },
-  { key: "status", label: "Status", render: (item: any) => <StatusBadge status={item.status} /> },
+  { key: "contractDisplay", label: "Contract Value" },
+  { key: "status", label: "Status", render: (item: any) => <StatusBadge status={item.status || "Not Started"} /> },
 ];
 
+const fmt = (n: number) =>
+  "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+
 export default function DashboardPage() {
+  const [projects, setProjects] = useState<any[]>([]);
+  const [totalBorrowed, setTotalBorrowed] = useState(0);
+  const [totalRepaid, setTotalRepaid] = useState(0);
+  const [totalExpenses, setTotalExpenses] = useState(0);
+  const [totalPayments, setTotalPayments] = useState(0);
+  const [statusData, setStatusData] = useState<{ name: string; value: number; color: string }[]>([]);
+
+  useEffect(() => {
+    const fetchAll = async () => {
+      const [{ data: proj }, { data: borr }, { data: rep }, { data: exp }, { data: pay }] = await Promise.all([
+        supabase.from("projects").select("*").order("created_at", { ascending: false }),
+        supabase.from("borrowings").select("borrowed_amount"),
+        supabase.from("repayments").select("amount"),
+        supabase.from("expenses").select("amount"),
+        supabase.from("payments").select("amount, status"),
+      ]);
+
+      const projectRows = (proj || []).map(p => ({
+        ...p,
+        contractDisplay: fmt(p.contract_value || 0),
+      }));
+      setProjects(projectRows);
+
+      // Status breakdown
+      const statusCount: Record<string, number> = {};
+      (proj || []).forEach(p => {
+        const s = p.status || "Not Started";
+        statusCount[s] = (statusCount[s] || 0) + 1;
+      });
+      setStatusData(Object.entries(statusCount).map(([name, value]) => ({
+        name, value, color: projectStatusColors[name] || "hsl(215, 10%, 45%)",
+      })));
+
+      setTotalBorrowed((borr || []).reduce((s, b) => s + (b.borrowed_amount || 0), 0));
+      setTotalRepaid((rep || []).reduce((s, r) => s + (r.amount || 0), 0));
+      setTotalExpenses((exp || []).reduce((s, e) => s + (e.amount || 0), 0));
+      setTotalPayments((pay || []).filter(p => p.status === "Received").reduce((s, p) => s + (p.amount || 0), 0));
+    };
+    fetchAll();
+  }, []);
+
+  const cashInHand = totalBorrowed - totalRepaid - totalExpenses + totalPayments;
+
   return (
     <div className="space-y-6">
       <PageHeader title="Dashboard" description="Overview of your construction business" />
 
-      {/* KPI Cards */}
+      {/* KPI Cards - fixed grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Total Projects"
-          value="18"
-          subtitle="5 active"
+          value={String(projects.length)}
+          subtitle={`${statusData.find(s => s.name === "In Progress")?.value || 0} active`}
           icon={FolderKanban}
           variant="primary"
         />
         <StatCard
           title="Total Expenses"
-          value="₹21.9L"
-          subtitle="This month"
+          value={fmt(totalExpenses)}
           icon={Receipt}
-          trend={{ value: "12% from last month", positive: false }}
           variant="warning"
         />
         <StatCard
           title="Payments Received"
-          value="₹32.0L"
-          subtitle="This month"
+          value={fmt(totalPayments)}
           icon={CreditCard}
-          trend={{ value: "8% from last month", positive: true }}
           variant="success"
         />
         <StatCard
-          title="Outstanding"
-          value="₹15.4L"
-          subtitle="Pending from clients"
-          icon={AlertCircle}
+          title="Cash In Hand"
+          value={fmt(cashInHand)}
+          subtitle="Borrowed − Repaid − Expenses + Payments"
+          icon={Wallet}
           variant="accent"
         />
+      </div>
+
+      {/* Borrowing summary row */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard title="Total Borrowed" value={fmt(totalBorrowed)} icon={Landmark} variant="accent" />
+        <StatCard title="Total Repaid" value={fmt(totalRepaid)} icon={TrendingUp} variant="success" />
+        <StatCard title="Outstanding Debt" value={fmt(totalBorrowed - totalRepaid)} icon={AlertCircle} variant="warning" />
       </div>
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Monthly Income vs Expenses</CardTitle>
+            <CardTitle className="text-base">Financial Summary</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={monthlyData} barGap={4}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(215, 20%, 90%)" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `₹${v / 1000}K`} />
-                <Tooltip formatter={(v: number) => `₹${(v / 1000).toFixed(0)}K`} />
-                <Bar dataKey="income" fill="hsl(142, 72%, 35%)" radius={[4, 4, 0, 0]} name="Income" />
-                <Bar dataKey="expenses" fill="hsl(35, 92%, 50%)" radius={[4, 4, 0, 0]} name="Expenses" />
-              </BarChart>
-            </ResponsiveContainer>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div className="p-3 rounded-lg bg-accent/5">
+                <p className="text-xs text-muted-foreground">Borrowed</p>
+                <p className="text-lg font-bold">{fmt(totalBorrowed)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-success/5">
+                <p className="text-xs text-muted-foreground">Repaid</p>
+                <p className="text-lg font-bold text-success">{fmt(totalRepaid)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-warning/5">
+                <p className="text-xs text-muted-foreground">Expenses</p>
+                <p className="text-lg font-bold text-warning">{fmt(totalExpenses)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-primary/5">
+                <p className="text-xs text-muted-foreground">Payments In</p>
+                <p className="text-lg font-bold text-primary">{fmt(totalPayments)}</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
@@ -106,39 +148,45 @@ export default function DashboardPage() {
             <CardTitle className="text-base">Project Status</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie
-                  data={projectStatusData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={55}
-                  outerRadius={80}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {projectStatusData.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
+            {statusData.length > 0 ? (
+              <>
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={statusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={50}
+                      outerRadius={75}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {statusData.map((entry, i) => (
+                        <Cell key={i} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {statusData.map((item) => (
+                    <div key={item.name} className="flex items-center gap-2 text-xs">
+                      <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
+                      <span className="text-muted-foreground truncate">{item.name}</span>
+                      <span className="font-semibold ml-auto">{item.value}</span>
+                    </div>
                   ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              {projectStatusData.map((item) => (
-                <div key={item.name} className="flex items-center gap-2 text-xs">
-                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                  <span className="text-muted-foreground">{item.name}</span>
-                  <span className="font-semibold ml-auto">{item.value}</span>
                 </div>
-              ))}
-            </div>
+              </>
+            ) : (
+              <p className="text-center text-muted-foreground py-8 text-sm">No projects yet</p>
+            )}
           </CardContent>
         </Card>
       </div>
 
       {/* Recent Projects */}
-      <DataTable columns={projectColumns} data={recentProjects} title="Recent Projects" />
+      <DataTable columns={projectColumns} data={projects.slice(0, 10)} title="Recent Projects" />
     </div>
   );
 }

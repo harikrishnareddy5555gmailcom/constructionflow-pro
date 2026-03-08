@@ -1,63 +1,74 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import type { Tables } from "@/integrations/supabase/types";
 
-const mockWorkLogs = [
-  {
-    id: 1, project: "Highway Bridge Section A", date: "2025-06-02",
-    description: "Foundation excavation completed for block C. Soil testing done.", status: "Approved",
-    images: [
-      "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1590479773265-7464e5d48118?w=400&h=300&fit=crop",
-    ],
-  },
-  {
-    id: 2, project: "Highway Bridge Section A", date: "2025-06-01",
-    description: "Concrete pouring for pillars P1-P4. Curing started.", status: "Approved",
-    images: [
-      "https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1517089596392-fb9a9033e05b?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=400&h=300&fit=crop",
-    ],
-  },
-  {
-    id: 3, project: "Commercial Complex Phase 2", date: "2025-06-02",
-    description: "Second floor slab reinforcement binding completed.", status: "Pending",
-    images: [
-      "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1590479773265-7464e5d48118?w=400&h=300&fit=crop",
-    ],
-  },
-  {
-    id: 4, project: "Flyover Construction", date: "2025-06-01",
-    description: "Pier cap construction started on pier P12.", status: "Pending",
-    images: [
-      "https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1517089596392-fb9a9033e05b?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=400&h=300&fit=crop",
-    ],
-  },
-  {
-    id: 5, project: "Commercial Complex Phase 2", date: "2025-05-31",
-    description: "Plumbing rough-in for floors 1-2 completed.", status: "Rejected",
-    images: [
-      "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=400&h=300&fit=crop",
-    ],
-  },
-];
+type WorkLog = Tables<"work_logs"> & {
+  images: Tables<"work_log_images">[];
+  projectName?: string;
+};
 
 export default function WorkLogsPage() {
+  const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedImages, setSelectedImages] = useState<string[] | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
+
+  // Add form
+  const [newProjectId, setNewProjectId] = useState("");
+  const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
+  const [newDescription, setNewDescription] = useState("");
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [{ data: logs }, { data: images }, { data: proj }] = await Promise.all([
+      supabase.from("work_logs").select("*").order("date", { ascending: false }),
+      supabase.from("work_log_images").select("*"),
+      supabase.from("projects").select("id, name"),
+    ]);
+    setProjects(proj || []);
+    const imagesByLog = (images || []).reduce<Record<string, Tables<"work_log_images">[]>>((acc, img) => {
+      (acc[img.work_log_id] = acc[img.work_log_id] || []).push(img);
+      return acc;
+    }, {});
+    const enriched = (logs || []).map(l => ({
+      ...l,
+      images: imagesByLog[l.id] || [],
+      projectName: (proj || []).find(p => p.id === l.project_id)?.name || "Unknown Project",
+    }));
+    setWorkLogs(enriched);
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchData(); }, []);
+
+  const handleAdd = async () => {
+    if (!newDescription) { toast.error("Enter description"); return; }
+    const { error } = await supabase.from("work_logs").insert({
+      project_id: newProjectId || null,
+      date: newDate,
+      description: newDescription,
+      status: "Pending",
+    });
+    if (error) { toast.error("Failed to add work log"); return; }
+    toast.success("Work log added");
+    setAddOpen(false);
+    setNewDescription("");
+    fetchData();
+  };
 
   const openGallery = (images: string[], startIdx = 0) => {
     setSelectedImages(images);
@@ -67,50 +78,88 @@ export default function WorkLogsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Work Logs" description="Daily work progress entries">
-        <Button><Plus className="w-4 h-4 mr-1" /> Add Work Log</Button>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild>
+            <Button><Plus className="w-4 h-4 mr-1" /> Add Work Log</Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Add Work Log</DialogTitle></DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label>Project</Label>
+                <Select value={newProjectId} onValueChange={setNewProjectId}>
+                  <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
+                  <SelectContent>
+                    {projects.map(p => (
+                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Date</Label>
+                <Input type="date" value={newDate} onChange={e => setNewDate(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Description</Label>
+                <Textarea placeholder="Work done today..." value={newDescription} onChange={e => setNewDescription(e.target.value)} />
+              </div>
+              <Button className="w-full" onClick={handleAdd}>Add Work Log</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </PageHeader>
 
-      <div className="space-y-4">
-        {mockWorkLogs.map((log) => (
-          <Card key={log.id} className="animate-fade-in">
-            <CardContent className="p-4 space-y-3">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-medium text-primary">{log.project}</span>
-                    <StatusBadge status={log.status} />
-                  </div>
-                  <p className="text-sm">{log.description}</p>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{log.date}</span>
-                    <Badge variant="outline" className="text-xs">
-                      <ImageIcon className="w-3 h-3 mr-1" /> {log.images.length} photos
-                    </Badge>
+      {loading ? (
+        <p className="text-center text-muted-foreground py-8">Loading...</p>
+      ) : workLogs.length === 0 ? (
+        <p className="text-center text-muted-foreground py-8">No work logs yet. Add your first entry above.</p>
+      ) : (
+        <div className="space-y-4">
+          {workLogs.map((log) => (
+            <Card key={log.id} className="animate-fade-in">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1 flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-medium text-primary">{log.projectName}</span>
+                      <StatusBadge status={log.status || "Pending"} />
+                    </div>
+                    <p className="text-sm">{log.description}</p>
+                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{log.date}</span>
+                      {log.images.length > 0 && (
+                        <Badge variant="outline" className="text-xs">
+                          <ImageIcon className="w-3 h-3 mr-1" /> {log.images.length} photos
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Image Thumbnails */}
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                {log.images.map((img, idx) => (
-                  <div
-                    key={idx}
-                    className="aspect-square rounded-lg overflow-hidden cursor-pointer border border-border hover:border-primary/50 transition-colors"
-                    onClick={() => openGallery(log.images, idx)}
-                  >
-                    <img
-                      src={img}
-                      alt={`${log.project} - ${log.date} - Photo ${idx + 1}`}
-                      className="w-full h-full object-cover hover:scale-105 transition-transform"
-                      loading="lazy"
-                    />
+                {log.images.length > 0 && (
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                    {log.images.map((img, idx) => (
+                      <div
+                        key={img.id}
+                        className="aspect-square rounded-lg overflow-hidden cursor-pointer border border-border hover:border-primary/50 transition-colors"
+                        onClick={() => openGallery(log.images.map(i => i.image_url), idx)}
+                      >
+                        <img
+                          src={img.image_url}
+                          alt={img.caption || `Photo ${idx + 1}`}
+                          className="w-full h-full object-cover hover:scale-105 transition-transform"
+                          loading="lazy"
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Image Gallery Dialog */}
       <Dialog open={!!selectedImages} onOpenChange={(o) => !o && setSelectedImages(null)}>
@@ -144,7 +193,7 @@ export default function WorkLogsPage() {
                   </>
                 )}
               </div>
-              <div className="flex justify-center gap-2">
+              <div className="flex justify-center gap-2 flex-wrap">
                 {selectedImages.map((img, idx) => (
                   <div
                     key={idx}
