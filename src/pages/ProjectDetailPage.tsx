@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
@@ -11,120 +11,138 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Receipt, CreditCard, Landmark, FileText, ArrowLeft,
-  TrendingUp, Calendar, MapPin, IndianRupee, CheckCircle2, Clock,
-  Wrench, Plus, Truck, Image as ImageIcon
+  Receipt, CreditCard, Landmark, ArrowLeft,
+  TrendingUp, Calendar, Wrench, Plus, Truck, Image as ImageIcon
 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import type { Tables } from "@/integrations/supabase/types";
 
-// ─── Equipment Rental Types ──────────────────────────────────────
-interface RentalPayment {
-  id: number;
-  date: string;
-  amount: number;
-  note: string;
-}
+type Project = Tables<"projects">;
+type Expense = Tables<"expenses">;
+type Payment = Tables<"payments">;
+type EquipmentRental = Tables<"equipment_rentals"> & { payments: Tables<"rental_payments">[]; totalPaid: number };
+type WorkLog = Tables<"work_logs"> & { images: Tables<"work_log_images">[] };
 
-interface EquipmentRental {
-  id: number;
-  equipmentName: string;
-  vendor: string;
-  rentalType: "monthly" | "daily" | "lumpsum";
-  rateAmount: number;
-  advancePaid: number;
-  startDate: string;
-  endDate: string;
-  payments: RentalPayment[];
-  totalPaid: number;
-  status: "Active" | "Completed";
-}
-
-const fmt = (n: number) =>
-  "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
-
-// ─── Mock Data ───────────────────────────────────────────────────
-const expenses = [
-  { date: "2025-06-01", category: "Material", description: "Steel TMT Bars 500kg", amount: "₹4,50,000" },
-  { date: "2025-05-28", category: "Labour", description: "Mason wages - Week 22", amount: "₹1,20,000" },
-  { date: "2025-05-25", category: "Vehicle", description: "Concrete mixer rental", amount: "₹35,000" },
-  { date: "2025-05-20", category: "Equipment", description: "Scaffolding material", amount: "₹78,000" },
-];
-
-const bills = [
-  { billNo: "BILL-001", date: "2025-04-15", amount: "₹25,00,000", retention: "₹2,50,000", payable: "₹22,50,000", status: "Paid" },
-  { billNo: "BILL-002", date: "2025-05-20", amount: "₹18,00,000", retention: "₹1,80,000", payable: "₹16,20,000", status: "Pending" },
-];
-
-const workLogs = [
-  {
-    date: "2025-06-02", description: "Foundation excavation completed for block C. Soil testing done.", status: "Approved", 
-    images: [
-      "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1590479773265-7464e5d48118?w=400&h=300&fit=crop",
-    ]
-  },
-  {
-    date: "2025-06-01", description: "Concrete pouring for pillars P1-P4. Curing started.", status: "Approved",
-    images: [
-      "https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1517089596392-fb9a9033e05b?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=400&h=300&fit=crop",
-    ]
-  },
-  {
-    date: "2025-05-31", description: "Reinforcement binding for second floor slab.", status: "Pending",
-    images: [
-      "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?w=400&h=300&fit=crop",
-      "https://images.unsplash.com/photo-1590479773265-7464e5d48118?w=400&h=300&fit=crop",
-    ]
-  },
-];
-
-const mockRentals: EquipmentRental[] = [
-  {
-    id: 1, equipmentName: "JCB Excavator", vendor: "Kumar Equipment Rentals",
-    rentalType: "monthly", rateAmount: 85000, advancePaid: 50000,
-    startDate: "2025-02-01", endDate: "2025-08-01",
-    payments: [
-      { id: 1, date: "2025-03-01", amount: 85000, note: "March rent" },
-      { id: 2, date: "2025-04-01", amount: 85000, note: "April rent" },
-      { id: 3, date: "2025-05-01", amount: 85000, note: "May rent" },
-    ],
-    totalPaid: 305000, status: "Active",
-  },
-  {
-    id: 2, equipmentName: "Tower Crane", vendor: "Skyline Cranes Pvt Ltd",
-    rentalType: "monthly", rateAmount: 150000, advancePaid: 200000,
-    startDate: "2025-01-15", endDate: "2026-01-15",
-    payments: [
-      { id: 1, date: "2025-02-15", amount: 150000, note: "Feb rent" },
-      { id: 2, date: "2025-03-15", amount: 150000, note: "Mar rent" },
-      { id: 3, date: "2025-04-15", amount: 150000, note: "Apr rent" },
-      { id: 4, date: "2025-05-15", amount: 150000, note: "May rent" },
-    ],
-    totalPaid: 800000, status: "Active",
-  },
-  {
-    id: 3, equipmentName: "Concrete Mixer (Small)", vendor: "Local Hire",
-    rentalType: "daily", rateAmount: 2500, advancePaid: 0,
-    startDate: "2025-05-20", endDate: "2025-06-05",
-    payments: [
-      { id: 1, date: "2025-06-05", amount: 40000, note: "16 days usage" },
-    ],
-    totalPaid: 40000, status: "Completed",
-  },
-];
+const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
+  const [project, setProject] = useState<Project | null>(null);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [rentals, setRentals] = useState<EquipmentRental[]>([]);
+  const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedRental, setSelectedRental] = useState<EquipmentRental | null>(null);
 
-  const totalRentalAdvance = mockRentals.reduce((s, r) => s + r.advancePaid, 0);
-  const totalRentalPaid = mockRentals.reduce((s, r) => s + r.totalPaid, 0);
+  // Add rental form
+  const [addRentalOpen, setAddRentalOpen] = useState(false);
+  const [rName, setRName] = useState("");
+  const [rVendor, setRVendor] = useState("");
+  const [rType, setRType] = useState("monthly");
+  const [rRate, setRRate] = useState("");
+  const [rAdvance, setRAdvance] = useState("");
+  const [rStart, setRStart] = useState("");
+  const [rEnd, setREnd] = useState("");
+
+  // Add rental payment form
+  const [rpAmount, setRpAmount] = useState("");
+  const [rpDate, setRpDate] = useState(new Date().toISOString().split("T")[0]);
+  const [rpNote, setRpNote] = useState("");
+  const [showRpForm, setShowRpForm] = useState(false);
+
+  const fetchData = async () => {
+    if (!id) return;
+    setLoading(true);
+    const [{ data: proj }, { data: exp }, { data: pay }, { data: rentData }, { data: rpData }, { data: wl }, { data: wli }] = await Promise.all([
+      supabase.from("projects").select("*").eq("id", id).single(),
+      supabase.from("expenses").select("*").eq("project_id", id).order("date", { ascending: false }),
+      supabase.from("payments").select("*").eq("project_id", id).order("date", { ascending: false }),
+      supabase.from("equipment_rentals").select("*").eq("project_id", id).order("start_date"),
+      supabase.from("rental_payments").select("*"),
+      supabase.from("work_logs").select("*").eq("project_id", id).order("date", { ascending: false }),
+      supabase.from("work_log_images").select("*"),
+    ]);
+    setProject(proj);
+    setExpenses(exp || []);
+    setPayments(pay || []);
+
+    // Enrich rentals
+    const rpByRental = (rpData || []).reduce<Record<string, Tables<"rental_payments">[]>>((acc, rp) => {
+      (acc[rp.rental_id] = acc[rp.rental_id] || []).push(rp);
+      return acc;
+    }, {});
+    setRentals((rentData || []).map(r => ({
+      ...r,
+      payments: rpByRental[r.id] || [],
+      totalPaid: (rpByRental[r.id] || []).reduce((s, p) => s + p.amount, 0),
+    })));
+
+    // Enrich work logs
+    const imgByLog = (wli || []).reduce<Record<string, Tables<"work_log_images">[]>>((acc, img) => {
+      (acc[img.work_log_id] = acc[img.work_log_id] || []).push(img);
+      return acc;
+    }, {});
+    setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchData(); }, [id]);
+
+  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+  const totalPaymentsAmt = payments.reduce((s, p) => s + p.amount, 0);
+  const totalRentalAdvance = rentals.reduce((s, r) => s + (r.advance_paid || 0), 0);
+  const totalRentalPaid = rentals.reduce((s, r) => s + r.totalPaid, 0);
+
+  const handleAddRental = async () => {
+    if (!rName) { toast.error("Enter equipment name"); return; }
+    const { error } = await supabase.from("equipment_rentals").insert({
+      project_id: id,
+      equipment_name: rName,
+      vendor: rVendor || null,
+      rental_type: rType,
+      rate_amount: Number(rRate) || 0,
+      advance_paid: Number(rAdvance) || 0,
+      start_date: rStart || null,
+      end_date: rEnd || null,
+    });
+    if (error) { toast.error("Failed to add rental"); return; }
+    toast.success("Equipment rental added");
+    setAddRentalOpen(false);
+    setRName(""); setRVendor(""); setRRate(""); setRAdvance(""); setRStart(""); setREnd("");
+    fetchData();
+  };
+
+  const handleAddRentalPayment = async () => {
+    if (!selectedRental || !rpAmount || Number(rpAmount) <= 0) {
+      toast.error("Enter valid amount"); return;
+    }
+    const { error } = await supabase.from("rental_payments").insert({
+      rental_id: selectedRental.id,
+      amount: Number(rpAmount),
+      date: rpDate,
+      note: rpNote || null,
+    });
+    if (error) { toast.error("Failed to add payment"); return; }
+    toast.success("Payment recorded");
+    setRpAmount(""); setRpNote(""); setShowRpForm(false);
+    await fetchData();
+  };
+
+  // Update selectedRental after fetch
+  useEffect(() => {
+    if (selectedRental) {
+      const updated = rentals.find(r => r.id === selectedRental.id);
+      if (updated) setSelectedRental(updated);
+    }
+  }, [rentals]);
+
+  if (loading) return <div className="p-6 text-center text-muted-foreground">Loading...</div>;
+  if (!project) return <div className="p-6 text-center text-muted-foreground">Project not found</div>;
 
   return (
     <div className="space-y-6">
@@ -132,119 +150,157 @@ export default function ProjectDetailPage() {
         <Link to="/projects">
           <Button variant="ghost" size="icon"><ArrowLeft className="w-4 h-4" /></Button>
         </Link>
-        <PageHeader title="Highway Bridge Section A" description="NHAI • Mumbai-Pune Expressway" className="mb-0" />
+        <PageHeader title={project.name} description={`${project.client || ""} • ${project.location || ""}`} className="mb-0" />
       </div>
 
       {/* Project Info */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Contract Value</p>
-          <p className="font-semibold">₹2.5 Cr</p>
+          <p className="font-semibold">{fmt(project.contract_value || 0)}</p>
         </div>
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Status</p>
-          <StatusBadge status="In Progress" />
+          <StatusBadge status={project.status || "Not Started"} />
         </div>
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Start Date</p>
-          <p className="font-medium">Jan 15, 2025</p>
+          <p className="font-medium">{project.start_date || "—"}</p>
         </div>
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Expected End</p>
-          <p className="font-medium">Jun 30, 2026</p>
+          <p className="font-medium">{project.end_date || "—"}</p>
         </div>
       </div>
 
       {/* Financial Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Total Expenses" value="₹6,83,000" icon={Receipt} variant="warning" />
-        <StatCard title="Borrowed" value="₹10,00,000" icon={Landmark} variant="accent" />
-        <StatCard title="Payments Received" value="₹22,50,000" icon={CreditCard} variant="success" />
-        <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
-        <StatCard title="Net Profit" value="₹15,67,000" icon={TrendingUp} variant="primary" trend={{ value: "Profitable", positive: true }} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Total Expenses" value={fmt(totalExpenses)} icon={Receipt} variant="warning" />
+        <StatCard title="Payments Received" value={fmt(totalPaymentsAmt)} icon={CreditCard} variant="success" />
+        <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid + totalRentalAdvance)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
+        <StatCard title="Net Position" value={fmt(totalPaymentsAmt - totalExpenses - totalRentalPaid - totalRentalAdvance)} icon={TrendingUp} variant="primary" />
       </div>
 
       {/* Tabs */}
       <Tabs defaultValue="expenses">
         <TabsList className="flex flex-wrap">
           <TabsTrigger value="expenses">Expenses</TabsTrigger>
-          <TabsTrigger value="billing">Client Bills</TabsTrigger>
+          <TabsTrigger value="payments">Payments</TabsTrigger>
           <TabsTrigger value="worklogs">Work Logs</TabsTrigger>
           <TabsTrigger value="equipment">Equipment Rentals</TabsTrigger>
         </TabsList>
 
         <TabsContent value="expenses" className="mt-4">
-          <DataTable
-            columns={[
-              { key: "date", label: "Date" },
-              { key: "category", label: "Category" },
-              { key: "description", label: "Description" },
-              { key: "amount", label: "Amount" },
-            ]}
-            data={expenses}
-          />
+          {expenses.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">No expenses recorded for this project</p>
+          ) : (
+            <DataTable
+              columns={[
+                { key: "date", label: "Date" },
+                { key: "category", label: "Category" },
+                { key: "description", label: "Description" },
+                { key: "amount", label: "Amount", render: (item: any) => fmt(item.amount) },
+              ]}
+              data={expenses}
+            />
+          )}
         </TabsContent>
 
-        <TabsContent value="billing" className="mt-4">
-          <DataTable
-            columns={[
-              { key: "billNo", label: "Bill #" },
-              { key: "date", label: "Date" },
-              { key: "amount", label: "Amount" },
-              { key: "retention", label: "Retention" },
-              { key: "payable", label: "Payable" },
-              { key: "status", label: "Status", render: (item: any) => <StatusBadge status={item.status} /> },
-            ]}
-            data={bills}
-          />
+        <TabsContent value="payments" className="mt-4">
+          {payments.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">No payments recorded for this project</p>
+          ) : (
+            <DataTable
+              columns={[
+                { key: "bill_number", label: "Bill #" },
+                { key: "date", label: "Date" },
+                { key: "amount", label: "Amount", render: (item: any) => fmt(item.amount) },
+                { key: "status", label: "Status", render: (item: any) => <StatusBadge status={item.status || "Pending"} /> },
+              ]}
+              data={payments}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="worklogs" className="mt-4">
-          <div className="space-y-4">
-            {workLogs.map((log, i) => (
-              <Card key={i} className="animate-fade-in">
-                <CardContent className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1 flex-1">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="text-xs text-muted-foreground">{log.date}</span>
-                        <StatusBadge status={log.status} />
+          {workLogs.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">No work logs for this project</p>
+          ) : (
+            <div className="space-y-4">
+              {workLogs.map((log) => (
+                <Card key={log.id} className="animate-fade-in">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1 flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">{log.date}</span>
+                          <StatusBadge status={log.status || "Pending"} />
+                        </div>
+                        <p className="text-sm">{log.description}</p>
                       </div>
-                      <p className="text-sm">{log.description}</p>
+                      {log.images.length > 0 && (
+                        <Badge variant="outline" className="text-xs flex-shrink-0">
+                          <ImageIcon className="w-3 h-3 mr-1" /> {log.images.length} photos
+                        </Badge>
+                      )}
                     </div>
-                    <Badge variant="outline" className="text-xs">
-                      <ImageIcon className="w-3 h-3 mr-1" /> {log.images.length} photos
-                    </Badge>
-                  </div>
-                  {/* Image Grid */}
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {log.images.map((img, idx) => (
-                      <div
-                        key={idx}
-                        className="aspect-square rounded-lg overflow-hidden cursor-pointer border border-border hover:border-primary/50 transition-colors"
-                        onClick={() => setSelectedImage(img)}
-                      >
-                        <img
-                          src={img}
-                          alt={`Work log ${log.date} - Photo ${idx + 1}`}
-                          className="w-full h-full object-cover hover:scale-105 transition-transform"
-                          loading="lazy"
-                        />
+                    {log.images.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                        {log.images.map((img, idx) => (
+                          <div
+                            key={img.id}
+                            className="aspect-square rounded-lg overflow-hidden cursor-pointer border border-border hover:border-primary/50 transition-colors"
+                            onClick={() => setSelectedImage(img.image_url)}
+                          >
+                            <img src={img.image_url} alt={img.caption || `Photo ${idx + 1}`} className="w-full h-full object-cover hover:scale-105 transition-transform" loading="lazy" />
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
         {/* Equipment Rentals Tab */}
         <TabsContent value="equipment" className="mt-4 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="text-sm font-semibold">Rented Machines & Equipment</h3>
-            <Button size="sm"><Plus className="w-4 h-4 mr-1" /> Add Rental</Button>
+            <Dialog open={addRentalOpen} onOpenChange={setAddRentalOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm"><Plus className="w-4 h-4 mr-1" /> Add Rental</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Add Equipment Rental</DialogTitle></DialogHeader>
+                <div className="space-y-3 py-4">
+                  <div className="space-y-1.5"><Label>Equipment Name</Label><Input placeholder="e.g. JCB Excavator" value={rName} onChange={e => setRName(e.target.value)} /></div>
+                  <div className="space-y-1.5"><Label>Vendor</Label><Input placeholder="e.g. Kumar Rentals" value={rVendor} onChange={e => setRVendor(e.target.value)} /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>Rental Type</Label>
+                      <Select value={rType} onValueChange={setRType}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="monthly">Monthly</SelectItem>
+                          <SelectItem value="daily">Daily</SelectItem>
+                          <SelectItem value="lumpsum">Lumpsum</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5"><Label>Rate (₹)</Label><Input type="number" placeholder="85000" value={rRate} onChange={e => setRRate(e.target.value)} /></div>
+                  </div>
+                  <div className="space-y-1.5"><Label>Advance Paid (₹)</Label><Input type="number" placeholder="0" value={rAdvance} onChange={e => setRAdvance(e.target.value)} /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5"><Label>Start Date</Label><Input type="date" value={rStart} onChange={e => setRStart(e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label>End Date</Label><Input type="date" value={rEnd} onChange={e => setREnd(e.target.value)} /></div>
+                  </div>
+                  <Button className="w-full" onClick={handleAddRental}>Add Rental</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -257,80 +313,80 @@ export default function ProjectDetailPage() {
               <p className="text-lg font-bold">{fmt(totalRentalPaid)}</p>
             </div>
             <div className="p-3 rounded-lg bg-primary/5 text-center">
-              <p className="text-xs text-muted-foreground">Total Cost (Advance + Rental)</p>
+              <p className="text-xs text-muted-foreground">Total Cost</p>
               <p className="text-lg font-bold text-primary">{fmt(totalRentalAdvance + totalRentalPaid)}</p>
             </div>
           </div>
 
-          <div className="space-y-3">
-            {mockRentals.map((rental) => (
-              <Card
-                key={rental.id}
-                className="cursor-pointer hover:border-primary/30 transition-colors"
-                onClick={() => setSelectedRental(rental)}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Wrench className="w-4 h-4 text-primary" />
-                        <span className="font-semibold text-sm">{rental.equipmentName}</span>
-                        <StatusBadge status={rental.status === "Active" ? "In Progress" : "Completed"} />
+          {rentals.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">No equipment rentals for this project</p>
+          ) : (
+            <div className="space-y-3">
+              {rentals.map((rental) => (
+                <Card
+                  key={rental.id}
+                  className="cursor-pointer hover:border-primary/30 transition-colors"
+                  onClick={() => { setSelectedRental(rental); setShowRpForm(false); }}
+                >
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1 flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Wrench className="w-4 h-4 text-primary flex-shrink-0" />
+                          <span className="font-semibold text-sm">{rental.equipment_name}</span>
+                          <StatusBadge status={rental.status === "Active" ? "In Progress" : "Completed"} />
+                        </div>
+                        <p className="text-xs text-muted-foreground">Vendor: {rental.vendor || "—"}</p>
+                        <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
+                          <span>{rental.start_date || "—"} → {rental.end_date || "—"}</span>
+                          <span>
+                            {rental.rental_type === "monthly" ? `${fmt(rental.rate_amount || 0)}/month` :
+                             rental.rental_type === "daily" ? `${fmt(rental.rate_amount || 0)}/day` :
+                             `Lumpsum: ${fmt(rental.rate_amount || 0)}`}
+                          </span>
+                        </div>
                       </div>
-                      <p className="text-xs text-muted-foreground">Vendor: {rental.vendor}</p>
-                      <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
-                        <span>{rental.startDate} → {rental.endDate}</span>
-                        <span>
-                          {rental.rentalType === "monthly" ? `${fmt(rental.rateAmount)}/month` :
-                           rental.rentalType === "daily" ? `${fmt(rental.rateAmount)}/day` :
-                           `Lumpsum: ${fmt(rental.rateAmount)}`}
-                        </span>
+                      <div className="text-right flex-shrink-0">
+                        <p className="text-xs text-muted-foreground">Total Paid</p>
+                        <p className="font-bold text-sm">{fmt(rental.totalPaid)}</p>
+                        {(rental.advance_paid || 0) > 0 && (
+                          <p className="text-xs text-muted-foreground">Adv: {fmt(rental.advance_paid || 0)}</p>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Total Paid</p>
-                      <p className="font-bold text-sm">{fmt(rental.totalPaid)}</p>
-                      {rental.advancePaid > 0 && (
-                        <p className="text-xs text-muted-foreground">Adv: {fmt(rental.advancePaid)}</p>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
-      {/* Image Preview Dialog */}
+      {/* Image Preview */}
       <Dialog open={!!selectedImage} onOpenChange={(o) => !o && setSelectedImage(null)}>
         <DialogContent className="max-w-3xl p-2">
           {selectedImage && (
-            <img
-              src={selectedImage}
-              alt="Work log photo preview"
-              className="w-full h-auto rounded-lg"
-            />
+            <img src={selectedImage} alt="Work log photo" className="w-full h-auto rounded-lg" />
           )}
         </DialogContent>
       </Dialog>
 
-      {/* Equipment Rental Detail Dialog */}
-      <Dialog open={!!selectedRental} onOpenChange={(o) => !o && setSelectedRental(null)}>
+      {/* Equipment Rental Detail */}
+      <Dialog open={!!selectedRental} onOpenChange={(o) => { if (!o) { setSelectedRental(null); setShowRpForm(false); } }}>
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           {selectedRental && (
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                  <Wrench className="w-5 h-5" /> {selectedRental.equipmentName}
+                  <Wrench className="w-5 h-5" /> {selectedRental.equipment_name}
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
                 <div className="text-sm space-y-2">
-                  <div className="flex justify-between"><span className="text-muted-foreground">Vendor</span><span className="font-medium">{selectedRental.vendor}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">Rental Type</span><span className="font-medium capitalize">{selectedRental.rentalType}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">Rate</span><span className="font-medium">{fmt(selectedRental.rateAmount)}/{selectedRental.rentalType === "monthly" ? "month" : selectedRental.rentalType === "daily" ? "day" : "total"}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">Period</span><span className="font-medium">{selectedRental.startDate} → {selectedRental.endDate}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Vendor</span><span className="font-medium">{selectedRental.vendor || "—"}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Rental Type</span><span className="font-medium capitalize">{selectedRental.rental_type}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Rate</span><span className="font-medium">{fmt(selectedRental.rate_amount || 0)}/{selectedRental.rental_type === "monthly" ? "month" : selectedRental.rental_type === "daily" ? "day" : "total"}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Period</span><span className="font-medium">{selectedRental.start_date || "—"} → {selectedRental.end_date || "—"}</span></div>
                 </div>
 
                 <Separator />
@@ -338,7 +394,7 @@ export default function ProjectDetailPage() {
                 <div className="grid grid-cols-3 gap-3 text-sm text-center">
                   <div className="p-2 rounded-lg bg-accent/5">
                     <p className="text-xs text-muted-foreground">Advance</p>
-                    <p className="font-bold">{fmt(selectedRental.advancePaid)}</p>
+                    <p className="font-bold">{fmt(selectedRental.advance_paid || 0)}</p>
                   </div>
                   <div className="p-2 rounded-lg bg-primary/5">
                     <p className="text-xs text-muted-foreground">Rent Paid</p>
@@ -346,7 +402,7 @@ export default function ProjectDetailPage() {
                   </div>
                   <div className="p-2 rounded-lg bg-warning/5">
                     <p className="text-xs text-muted-foreground">Grand Total</p>
-                    <p className="font-bold text-warning">{fmt(selectedRental.advancePaid + selectedRental.totalPaid)}</p>
+                    <p className="font-bold text-warning">{fmt((selectedRental.advance_paid || 0) + selectedRental.totalPaid)}</p>
                   </div>
                 </div>
 
@@ -355,12 +411,12 @@ export default function ProjectDetailPage() {
                   {selectedRental.payments.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No payments recorded</p>
                   ) : (
-                    <div className="text-sm space-y-1">
+                    <div className="text-sm space-y-1 max-h-40 overflow-y-auto">
                       {selectedRental.payments.map((p) => (
                         <div key={p.id} className="flex justify-between px-3 py-2 rounded bg-muted/50">
                           <div>
                             <span className="text-muted-foreground">{p.date}</span>
-                            <span className="text-xs text-muted-foreground ml-2">— {p.note}</span>
+                            {p.note && <span className="text-xs text-muted-foreground ml-2">— {p.note}</span>}
                           </div>
                           <span className="font-medium">{fmt(p.amount)}</span>
                         </div>
@@ -369,9 +425,33 @@ export default function ProjectDetailPage() {
                   )}
                 </div>
 
-                <Button className="w-full" variant="outline">
-                  <Plus className="w-4 h-4 mr-1" /> Add Payment
-                </Button>
+                {showRpForm ? (
+                  <div className="space-y-3 p-4 rounded-lg border border-primary/20 bg-primary/5">
+                    <h4 className="text-sm font-semibold">Add Payment</h4>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Amount (₹)</Label>
+                        <Input type="number" value={rpAmount} onChange={e => setRpAmount(e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Date</Label>
+                        <Input type="date" value={rpDate} onChange={e => setRpDate(e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Note</Label>
+                      <Input placeholder="e.g. June rent" value={rpNote} onChange={e => setRpNote(e.target.value)} />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button className="flex-1" onClick={handleAddRentalPayment}>Record Payment</Button>
+                      <Button variant="outline" onClick={() => setShowRpForm(false)}>Cancel</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button className="w-full" variant="outline" onClick={() => setShowRpForm(true)}>
+                    <Plus className="w-4 h-4 mr-1" /> Add Payment
+                  </Button>
+                )}
               </div>
             </>
           )}
