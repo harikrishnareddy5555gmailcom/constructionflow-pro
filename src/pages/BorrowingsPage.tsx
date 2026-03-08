@@ -637,17 +637,60 @@ export default function BorrowingsPage() {
                 ) : showInterestForm ? (
                   <div className="space-y-3 p-4 rounded-lg border border-warning/20 bg-warning/5">
                     <h4 className="text-sm font-semibold">Record Interest Charge</h4>
-                    <Select value={intProjectId} onValueChange={setIntProjectId}>
+                    <Select value={intProjectId} onValueChange={(v) => {
+                      setIntProjectId(v);
+                      // Auto-calculate interest for selected project
+                      if (selectedBorrowing && v && v !== "none" && intPeriodStart && intPeriodEnd) {
+                        const allocForProject = selectedBorrowing.allocations
+                          .filter(a => a.project_id === v)
+                          .reduce((s, a) => s + a.amount, 0);
+                        const days = daysBetween(intPeriodStart, intPeriodEnd);
+                        const autoInt = calcInterest(allocForProject, selectedBorrowing.monthly_rate || 0, days);
+                        setIntAmount(String(autoInt));
+                      }
+                    }}>
                       <SelectTrigger><SelectValue placeholder="Charge to project (optional)" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">General</SelectItem>
-                        {projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                        {selectedBorrowing.allocations.length > 0 ? (
+                          [...new Map(selectedBorrowing.allocations.map(a => [a.project_id, a])).values()].map(a => (
+                            <SelectItem key={a.project_id} value={a.project_id}>
+                              {a.projectName} ({fmt(selectedBorrowing.allocations.filter(x => x.project_id === a.project_id).reduce((s, x) => s + x.amount, 0))} allocated)
+                            </SelectItem>
+                          ))
+                        ) : (
+                          projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)
+                        )}
                       </SelectContent>
                     </Select>
-                    <div className="space-y-1.5"><Label className="text-xs">Interest Amount (₹)</Label><Input type="number" value={intAmount} onChange={e => setIntAmount(e.target.value)} /></div>
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1.5"><Label className="text-xs">Period Start</Label><Input type="date" value={intPeriodStart} onChange={e => setIntPeriodStart(e.target.value)} /></div>
-                      <div className="space-y-1.5"><Label className="text-xs">Period End</Label><Input type="date" value={intPeriodEnd} onChange={e => setIntPeriodEnd(e.target.value)} /></div>
+                      <div className="space-y-1.5"><Label className="text-xs">Period Start</Label><Input type="date" value={intPeriodStart} onChange={e => {
+                        setIntPeriodStart(e.target.value);
+                        // Auto-recalculate
+                        if (selectedBorrowing && intProjectId && intProjectId !== "none" && e.target.value && intPeriodEnd) {
+                          const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                          const days = daysBetween(e.target.value, intPeriodEnd);
+                          setIntAmount(String(calcInterest(allocForProject, selectedBorrowing.monthly_rate || 0, days)));
+                        }
+                      }} /></div>
+                      <div className="space-y-1.5"><Label className="text-xs">Period End</Label><Input type="date" value={intPeriodEnd} onChange={e => {
+                        setIntPeriodEnd(e.target.value);
+                        if (selectedBorrowing && intProjectId && intProjectId !== "none" && intPeriodStart && e.target.value) {
+                          const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                          const days = daysBetween(intPeriodStart, e.target.value);
+                          setIntAmount(String(calcInterest(allocForProject, selectedBorrowing.monthly_rate || 0, days)));
+                        }
+                      }} /></div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Interest Amount (₹) — auto-calculated or enter manually</Label>
+                      <Input type="number" value={intAmount} onChange={e => setIntAmount(e.target.value)} />
+                      {intProjectId && intProjectId !== "none" && selectedBorrowing && (
+                        <p className="text-[10px] text-muted-foreground">
+                          Based on {fmt(selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0))} allocated × {selectedBorrowing.monthly_rate}%/month
+                          {intPeriodStart && intPeriodEnd && ` × ${daysBetween(intPeriodStart, intPeriodEnd)} days`}
+                        </p>
+                      )}
                     </div>
                     <div className="flex gap-2">
                       <Button className="flex-1" variant="outline" onClick={handleRecordInterest}>Record Interest</Button>
