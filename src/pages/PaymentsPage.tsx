@@ -74,6 +74,7 @@ export default function PaymentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Payments" description="Track client payments received">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Record Payment</Button>
