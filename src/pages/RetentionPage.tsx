@@ -112,7 +112,7 @@ export default function RetentionPage() {
     }
 
     // Create ledger entry for release
-    const { error } = await postLedger({
+    const error = await postLedger([{
       date: releaseDate,
       project_id: selectedItem.projectId,
       transaction_type: "Retention Release",
@@ -122,7 +122,7 @@ export default function RetentionPage() {
       credit_account: "Retention Receivable",
       amount: amt,
       description: `Retention release for ${selectedItem.billNumber}`,
-    });
+    }]);
 
     if (error) { toast.error("Failed to record release"); return; }
     toast.success(`${fmt(amt)} retention released`);
