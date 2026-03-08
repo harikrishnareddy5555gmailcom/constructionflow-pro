@@ -44,8 +44,8 @@ const InstallPage = () => {
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <Card className="max-w-md w-full text-center">
           <CardHeader>
-            <div className="mx-auto mb-4 h-16 w-16 rounded-full bg-green-500/10 flex items-center justify-center">
-              <CheckCircle className="h-8 w-8 text-green-500" />
+            <div className="mx-auto mb-4 h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
+              <CheckCircle className="h-8 w-8 text-primary" />
             </div>
             <CardTitle className="text-2xl">Already Installed!</CardTitle>
             <CardDescription>ContractFlow is installed on your device. Open it from your home screen.</CardDescription>
