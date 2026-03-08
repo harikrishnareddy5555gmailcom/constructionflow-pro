@@ -199,6 +199,7 @@ export default function WorkLogsPage() {
                       )}
                     </div>
                   </div>
+                  {canEdit && (
                   <div className="flex items-center gap-1 flex-shrink-0">
                     <Button
                       variant="ghost"
@@ -233,6 +234,7 @@ export default function WorkLogsPage() {
                       </>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {log.images.length > 0 && (
