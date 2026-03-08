@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Plus, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { postLedger, expenseLedger } from "@/lib/ledger";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const categories = ["Material", "Labour", "Vehicle", "Equipment", "Fuel", "Food", "Office", "Other"];
@@ -48,14 +49,18 @@ export default function ExpensesPage() {
 
   const handleAdd = async () => {
     if (!eAmount || Number(eAmount) <= 0) { toast.error("Enter valid amount"); return; }
-    const { error } = await supabase.from("expenses").insert({
+    const { data, error } = await supabase.from("expenses").insert({
       project_id: eProjectId || null,
       category: eCategory || null,
       description: eDescription || null,
       amount: Number(eAmount),
       date: eDate,
-    });
-    if (error) { toast.error("Failed to add expense"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to add expense"); return; }
+
+    // Post ledger entry
+    await postLedger(expenseLedger(data));
+
     toast.success("Expense added");
     setAddOpen(false);
     setEDescription(""); setEAmount(""); setEProjectId(""); setECategory("");

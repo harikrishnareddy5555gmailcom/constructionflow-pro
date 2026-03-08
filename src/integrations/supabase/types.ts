@@ -236,6 +236,56 @@ export type Database = {
           },
         ]
       }
+      ledger_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          credit_account: string
+          date: string
+          debit_account: string
+          description: string | null
+          id: string
+          project_id: string | null
+          reference_id: string | null
+          reference_module: string
+          transaction_type: string
+        }
+        Insert: {
+          amount?: number
+          created_at?: string
+          credit_account: string
+          date: string
+          debit_account: string
+          description?: string | null
+          id?: string
+          project_id?: string | null
+          reference_id?: string | null
+          reference_module: string
+          transaction_type: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          credit_account?: string
+          date?: string
+          debit_account?: string
+          description?: string | null
+          id?: string
+          project_id?: string | null
+          reference_id?: string | null
+          reference_module?: string
+          transaction_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_entries_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       partners: {
         Row: {
           created_at: string

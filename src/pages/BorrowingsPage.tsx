@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { postLedger, borrowingLedger, repaymentLedger } from "@/lib/ledger";
 
 // ─── Types ───────────────────────────────────────────────────────
 type BorrowingRow = Tables<"borrowings">;
@@ -114,7 +115,7 @@ export default function BorrowingsPage() {
       toast.error("Enter lender name and amount");
       return;
     }
-    const { error } = await supabase.from("borrowings").insert({
+    const { data, error } = await supabase.from("borrowings").insert({
       type: newType,
       lender: newLender,
       borrowed_amount: Number(newAmount),
@@ -124,8 +125,9 @@ export default function BorrowingsPage() {
       monthly_rate: Number(newRate) || 0,
       borrow_date: newDate,
       notes: newNotes || null,
-    });
-    if (error) { toast.error("Failed to add borrowing"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to add borrowing"); return; }
+    await postLedger(borrowingLedger(data));
     toast.success("Borrowing added successfully");
     setAddOpen(false);
     setNewLender(""); setNewAmount(""); setNewRate(""); setNewProcessing("");
@@ -138,13 +140,14 @@ export default function BorrowingsPage() {
       toast.error("Enter a valid repayment amount");
       return;
     }
-    const { error } = await supabase.from("repayments").insert({
+    const { data, error } = await supabase.from("repayments").insert({
       borrowing_id: selectedBorrowing.id,
       amount: Number(repayAmount),
       date: repayDate,
       note: repayNote || "Repayment",
-    });
-    if (error) { toast.error("Failed to record repayment"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to record repayment"); return; }
+    await postLedger(repaymentLedger(data, selectedBorrowing.type));
     toast.success(`Repayment of ${fmt(Number(repayAmount))} recorded`);
     setRepayAmount(""); setRepayNote(""); setShowRepayForm(false);
     await fetchData();

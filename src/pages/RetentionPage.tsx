@@ -12,20 +12,38 @@ export default function RetentionPage() {
   useEffect(() => {
     const fetch = async () => {
       setLoading(true);
-      const [{ data: bills }, { data: proj }] = await Promise.all([
-        supabase.from("bills").select("*").order("date", { ascending: false }),
+      const [{ data: ledger }, { data: proj }] = await Promise.all([
+        supabase.from("ledger_entries").select("*").in("transaction_type", ["Retention Deduction", "Retention Release"]).order("date", { ascending: false }),
         supabase.from("projects").select("id, name"),
       ]);
-      const rows = (bills || [])
-        .filter(b => (b.retention_amount || 0) > 0)
-        .map(b => ({
-          bill: b.bill_number,
-          project: (proj || []).find(p => p.id === b.project_id)?.name || "—",
-          amount: fmt(b.retention_amount),
-          status: b.status === "Paid" ? "Held" : "Pending Bill",
-          releaseDate: "—",
-          released: fmt(0),
-        }));
+
+      // Group by reference_id (bill id) for deductions
+      const deductions: Record<string, { amount: number; date: string; project_id: string | null; ref_id: string }> = {};
+      const releases: Record<string, number> = {};
+
+      (ledger || []).forEach(e => {
+        const refId = e.reference_id || e.id;
+        if (e.transaction_type === "Retention Deduction") {
+          deductions[refId] = { amount: e.amount, date: e.date, project_id: e.project_id, ref_id: refId };
+        } else if (e.transaction_type === "Retention Release") {
+          releases[refId] = (releases[refId] || 0) + e.amount;
+        }
+      });
+
+      const rows = Object.entries(deductions).map(([refId, d]) => {
+        const released = releases[refId] || 0;
+        const held = d.amount - released;
+        return {
+          id: refId,
+          project: (proj || []).find(p => p.id === d.project_id)?.name || "—",
+          amount: fmt(d.amount),
+          released: fmt(released),
+          held: fmt(held),
+          status: held <= 0 ? "Released" : "Held",
+          date: d.date,
+        };
+      });
+
       setRetention(rows);
       setLoading(false);
     };
@@ -34,7 +52,7 @@ export default function RetentionPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Retention" description="Track retention money held by clients" />
+      <PageHeader title="Retention" description="Track retention money held by clients – from ledger" />
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>
       ) : retention.length === 0 ? (
@@ -42,12 +60,12 @@ export default function RetentionPage() {
       ) : (
         <DataTable
           columns={[
-            { key: "bill", label: "Bill #" },
+            { key: "date", label: "Date" },
             { key: "project", label: "Project" },
             { key: "amount", label: "Retention Amount" },
             { key: "released", label: "Released" },
-            { key: "releaseDate", label: "Release Date" },
-            { key: "status", label: "Status", render: () => <StatusBadge status="Pending" /> },
+            { key: "held", label: "Still Held" },
+            { key: "status", label: "Status", render: (item: any) => <StatusBadge status={item.status === "Released" ? "Approved" : "Pending"} /> },
           ]}
           data={retention}
         />

@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { postLedger, clientPaymentLedger } from "@/lib/ledger";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
@@ -42,14 +43,26 @@ export default function PaymentsPage() {
 
   const handleAdd = async () => {
     if (!pAmount || Number(pAmount) <= 0) { toast.error("Enter valid amount"); return; }
-    const { error } = await supabase.from("payments").insert({
+    const { data, error } = await supabase.from("payments").insert({
       project_id: pProjectId || null,
       bill_number: pBill || null,
       amount: Number(pAmount),
       date: pDate,
       status: pStatus,
-    });
-    if (error) { toast.error("Failed to record payment"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to record payment"); return; }
+
+    // Post ledger entry for received payments
+    if (pStatus === "Received") {
+      await postLedger(clientPaymentLedger({
+        id: data.id,
+        date: data.date || pDate,
+        project_id: data.project_id,
+        amount: data.amount,
+        bill_number: data.bill_number,
+      }));
+    }
+
     toast.success("Payment recorded");
     setAddOpen(false);
     setPBill(""); setPAmount(""); setPProjectId("");
