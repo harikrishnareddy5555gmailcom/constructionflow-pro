@@ -190,12 +190,13 @@ export default function ProjectDetailPage() {
         </div>
       </div>
 
-      {/* Financial Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Expenses" value={fmt(totalExpenses)} icon={Receipt} variant="warning" />
-        <StatCard title="Payments Received" value={fmt(totalPaymentsAmt)} icon={CreditCard} variant="success" />
+      {/* Financial Summary – from Ledger */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <StatCard title="Revenue (Ledger)" value={fmt(ledgerSummary.revenue)} icon={Receipt} variant="accent" />
+        <StatCard title="Expenses (Ledger)" value={fmt(ledgerSummary.expenses)} icon={Receipt} variant="warning" />
+        <StatCard title="Payments In (Ledger)" value={fmt(ledgerSummary.paymentsReceived)} icon={CreditCard} variant="success" />
         <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid + totalRentalAdvance)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
-        <StatCard title="Net Position" value={fmt(totalPaymentsAmt - totalExpenses - totalRentalPaid - totalRentalAdvance)} icon={TrendingUp} variant="primary" />
+        <StatCard title="Profit (Ledger)" value={fmt(projectProfit)} icon={TrendingUp} variant="primary" />
       </div>
 
       {/* Tabs */}
