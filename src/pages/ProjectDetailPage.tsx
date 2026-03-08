@@ -234,6 +234,93 @@ export default function ProjectDetailPage() {
     await fetchData();
   };
 
+  const exportToPDF = () => {
+    if (!project) return;
+    const doc = new jsPDF();
+    const fmtVal = (n: number) => "Rs " + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    doc.setFontSize(16);
+    doc.text(`Financial Summary: ${project.name}`, 14, 20);
+    doc.setFontSize(10);
+    doc.text(`Client: ${project.client || "—"} | Location: ${project.location || "—"}`, 14, 28);
+    doc.text(`Generated: ${new Date().toLocaleDateString("en-IN")}`, 14, 34);
+
+    const directExp = ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges;
+    const borrowingChargesTotal = ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges;
+
+    (doc as any).autoTable({
+      startY: 42,
+      head: [["Category", "Amount"]],
+      body: [
+        ["Direct Expenses", fmtVal(directExp)],
+        ["Vendor Payments", fmtVal(ledgerSummary.vendorPayments)],
+        ["Borrowing Charges", fmtVal(borrowingChargesTotal)],
+        ["Interest", fmtVal(ledgerSummary.interest)],
+        ["Total Invested", fmtVal(totalInvested)],
+        ["", ""],
+        ["Client Payments Received", fmtVal(ledgerSummary.clientPayments)],
+        ["Retention Released", fmtVal(ledgerSummary.retentionReleased)],
+        ["Total Received", fmtVal(totalReceived)],
+        ["", ""],
+        [projectProfit >= 0 ? "Net Profit" : "Net Loss", fmtVal(Math.abs(projectProfit))],
+      ],
+      theme: "grid",
+      headStyles: { fillColor: [41, 128, 185] },
+    });
+
+    if (fundAllocDetails.length > 0) {
+      const lastY = (doc as any).lastAutoTable.finalY + 10;
+      doc.setFontSize(12);
+      doc.text("Fund Allocations", 14, lastY);
+      (doc as any).autoTable({
+        startY: lastY + 4,
+        head: [["Source", "Date", "Amount"]],
+        body: fundAllocDetails.map((fa: any) => [fa.borrowings?.lender || "—", fa.date, fmtVal(fa.amount)]),
+        theme: "grid",
+        headStyles: { fillColor: [41, 128, 185] },
+      });
+    }
+
+    doc.save(`${project.name}-financials.pdf`);
+    toast.success("PDF exported");
+  };
+
+  const exportToCSV = () => {
+    if (!project) return;
+    const directExp = ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges;
+    const borrowingChargesTotal = ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges;
+    const rows = [
+      ["Category", "Amount"],
+      ["Direct Expenses", directExp],
+      ["Vendor Payments", ledgerSummary.vendorPayments],
+      ["Borrowing Charges", borrowingChargesTotal],
+      ["Interest", ledgerSummary.interest],
+      ["Total Invested", totalInvested],
+      [""],
+      ["Client Payments Received", ledgerSummary.clientPayments],
+      ["Retention Released", ledgerSummary.retentionReleased],
+      ["Total Received", totalReceived],
+      [""],
+      [projectProfit >= 0 ? "Net Profit" : "Net Loss", Math.abs(projectProfit)],
+      [""],
+      ["Fund Allocations"],
+      ["Source", "Date", "Amount"],
+      ...fundAllocDetails.map((fa: any) => [fa.borrowings?.lender || "—", fa.date, fa.amount]),
+      [""],
+      ["Interest Entries"],
+      ["Source", "Period", "Rate", "Principal", "Amount"],
+      ...interestDetails.map((ie: any) => [ie.borrowings?.lender || "—", `${ie.period_start} to ${ie.period_end}`, `${ie.rate_used}%`, ie.principal_used, ie.amount]),
+    ];
+    const csv = rows.map(r => (r as any[]).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${project.name}-financials.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("CSV exported");
+  };
+
   useEffect(() => {
     if (selectedRental) {
       const updated = rentals.find(r => r.id === selectedRental.id);
