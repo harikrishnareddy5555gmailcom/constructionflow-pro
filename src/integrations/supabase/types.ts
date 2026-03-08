@@ -14,7 +14,371 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      borrowings: {
+        Row: {
+          bank_charges: number | null
+          borrow_date: string
+          borrowed_amount: number
+          created_at: string
+          id: string
+          lender: string
+          monthly_rate: number | null
+          notes: string | null
+          penalty_charges: number | null
+          processing_fee: number | null
+          status: string | null
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          bank_charges?: number | null
+          borrow_date: string
+          borrowed_amount?: number
+          created_at?: string
+          id?: string
+          lender: string
+          monthly_rate?: number | null
+          notes?: string | null
+          penalty_charges?: number | null
+          processing_fee?: number | null
+          status?: string | null
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          bank_charges?: number | null
+          borrow_date?: string
+          borrowed_amount?: number
+          created_at?: string
+          id?: string
+          lender?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          penalty_charges?: number | null
+          processing_fee?: number | null
+          status?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      equipment_rentals: {
+        Row: {
+          advance_paid: number | null
+          created_at: string
+          end_date: string | null
+          equipment_name: string
+          id: string
+          project_id: string | null
+          rate_amount: number | null
+          rental_type: string | null
+          start_date: string | null
+          status: string | null
+          updated_at: string
+          vendor: string | null
+        }
+        Insert: {
+          advance_paid?: number | null
+          created_at?: string
+          end_date?: string | null
+          equipment_name: string
+          id?: string
+          project_id?: string | null
+          rate_amount?: number | null
+          rental_type?: string | null
+          start_date?: string | null
+          status?: string | null
+          updated_at?: string
+          vendor?: string | null
+        }
+        Update: {
+          advance_paid?: number | null
+          created_at?: string
+          end_date?: string | null
+          equipment_name?: string
+          id?: string
+          project_id?: string | null
+          rate_amount?: number | null
+          rental_type?: string | null
+          start_date?: string | null
+          status?: string | null
+          updated_at?: string
+          vendor?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_rentals_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      expenses: {
+        Row: {
+          amount: number
+          category: string | null
+          created_at: string
+          date: string
+          description: string | null
+          id: string
+          project_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          category?: string | null
+          created_at?: string
+          date: string
+          description?: string | null
+          id?: string
+          project_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: string | null
+          created_at?: string
+          date?: string
+          description?: string | null
+          id?: string
+          project_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expenses_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payments: {
+        Row: {
+          amount: number
+          bill_number: string | null
+          created_at: string
+          date: string | null
+          id: string
+          project_id: string | null
+          status: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          bill_number?: string | null
+          created_at?: string
+          date?: string | null
+          id?: string
+          project_id?: string | null
+          status?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          bill_number?: string | null
+          created_at?: string
+          date?: string | null
+          id?: string
+          project_id?: string | null
+          status?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projects: {
+        Row: {
+          client: string | null
+          contract_value: number | null
+          created_at: string
+          end_date: string | null
+          id: string
+          location: string | null
+          name: string
+          notes: string | null
+          start_date: string | null
+          status: string | null
+          updated_at: string
+        }
+        Insert: {
+          client?: string | null
+          contract_value?: number | null
+          created_at?: string
+          end_date?: string | null
+          id?: string
+          location?: string | null
+          name: string
+          notes?: string | null
+          start_date?: string | null
+          status?: string | null
+          updated_at?: string
+        }
+        Update: {
+          client?: string | null
+          contract_value?: number | null
+          created_at?: string
+          end_date?: string | null
+          id?: string
+          location?: string | null
+          name?: string
+          notes?: string | null
+          start_date?: string | null
+          status?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      rental_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          date: string
+          id: string
+          note: string | null
+          rental_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          date: string
+          id?: string
+          note?: string | null
+          rental_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          date?: string
+          id?: string
+          note?: string | null
+          rental_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rental_payments_rental_id_fkey"
+            columns: ["rental_id"]
+            isOneToOne: false
+            referencedRelation: "equipment_rentals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      repayments: {
+        Row: {
+          amount: number
+          borrowing_id: string
+          created_at: string
+          date: string
+          id: string
+          note: string | null
+        }
+        Insert: {
+          amount: number
+          borrowing_id: string
+          created_at?: string
+          date: string
+          id?: string
+          note?: string | null
+        }
+        Update: {
+          amount?: number
+          borrowing_id?: string
+          created_at?: string
+          date?: string
+          id?: string
+          note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "repayments_borrowing_id_fkey"
+            columns: ["borrowing_id"]
+            isOneToOne: false
+            referencedRelation: "borrowings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_log_images: {
+        Row: {
+          caption: string | null
+          created_at: string
+          id: string
+          image_url: string
+          work_log_id: string
+        }
+        Insert: {
+          caption?: string | null
+          created_at?: string
+          id?: string
+          image_url: string
+          work_log_id: string
+        }
+        Update: {
+          caption?: string | null
+          created_at?: string
+          id?: string
+          image_url?: string
+          work_log_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_log_images_work_log_id_fkey"
+            columns: ["work_log_id"]
+            isOneToOne: false
+            referencedRelation: "work_logs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_logs: {
+        Row: {
+          created_at: string
+          date: string
+          description: string | null
+          id: string
+          project_id: string | null
+          status: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          description?: string | null
+          id?: string
+          project_id?: string | null
+          status?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          description?: string | null
+          id?: string
+          project_id?: string | null
+          status?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_logs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
