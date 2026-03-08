@@ -23,6 +23,7 @@ import UsersPage from "./pages/UsersPage";
 import PermissionsPage from "./pages/PermissionsPage";
 import ActivityLogPage from "./pages/ActivityLogPage";
 import SettingsPage from "./pages/SettingsPage";
+import InstallPage from "./pages/InstallPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -36,6 +37,7 @@ const App = () => (
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/install" element={<InstallPage />} />
             <Route path="/" element={<Navigate to="/projects" replace />} />
             <Route element={<AppLayout />}>
               {/* All roles: Projects + Work Logs (filtered by access) */}
