@@ -275,6 +275,33 @@ export default function BorrowingsPage() {
     await fetchData();
   };
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { type, id } = deleteTarget;
+    let error: any;
+    if (type === "borrowing") {
+      // Delete related records first
+      await supabase.from("interest_entries").delete().eq("borrowing_id", id);
+      await supabase.from("fund_allocations").delete().eq("borrowing_id", id);
+      await supabase.from("repayments").delete().eq("borrowing_id", id);
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("borrowings").delete().eq("id", id));
+      if (!error) { setSelectedBorrowing(null); }
+    } else if (type === "allocation") {
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("fund_allocations").delete().eq("id", id));
+    } else if (type === "interest") {
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("interest_entries").delete().eq("id", id));
+    } else if (type === "repayment") {
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("repayments").delete().eq("id", id));
+    }
+    if (error) { toast.error("Failed to delete"); } else { toast.success("Deleted successfully"); }
+    setDeleteTarget(null);
+    await fetchData();
+  };
+
   useEffect(() => {
     if (selectedBorrowing) {
       const updated = borrowings.find(b => b.id === selectedBorrowing.id);
