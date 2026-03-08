@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Receipt, CreditCard, Landmark, ArrowLeft,
   TrendingUp, Calendar, Wrench, Plus, Truck, Image as ImageIcon,
-  Upload, Check, X, Trash2
+  Upload, Check, X, Trash2, Download
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
