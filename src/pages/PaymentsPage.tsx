@@ -15,6 +15,7 @@ import { useAuth } from "@/components/AuthProvider";
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function PaymentsPage() {
+  const { canEdit } = useAuth();
   const [payments, setPayments] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
