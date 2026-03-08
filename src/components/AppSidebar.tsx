@@ -39,6 +39,18 @@ export function AppSidebar() {
   const { user, signOut, role } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingPayments, setPendingPayments] = useState(0);
+
+  useEffect(() => {
+    if (role !== "admin") return;
+    const fetchPending = async () => {
+      const { count } = await supabase.from("payments").select("*", { count: "exact", head: true }).eq("status", "Pending");
+      setPendingPayments(count || 0);
+    };
+    fetchPending();
+    const channel = supabase.channel("payments-badge").on("postgres_changes", { event: "*", schema: "public", table: "payments" }, () => fetchPending()).subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [role]);
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + "/");
 
