@@ -390,8 +390,123 @@ export default function ProjectDetailPage() {
           )}
         </TabsContent>
 
+        {/* ─── Financials Tab ─── */}
         {showFinancials && (
-          <TabsContent value="expenses" className="mt-4">
+          <TabsContent value="financials" className="mt-4 space-y-6">
+            {/* P&L Hero */}
+            <Card className={projectProfit >= 0 ? "bg-success/5 border-success/20" : "bg-destructive/5 border-destructive/20"}>
+              <CardContent className="p-5">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className={`p-3 rounded-xl ${projectProfit >= 0 ? "bg-success/10" : "bg-destructive/10"}`}>
+                      <TrendingUp className={`w-7 h-7 ${projectProfit >= 0 ? "text-success" : "text-destructive"}`} />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{projectProfit >= 0 ? "Net Profit" : "Net Loss"}</p>
+                      <p className={`text-3xl font-bold ${projectProfit >= 0 ? "text-success" : "text-destructive"}`}>{fmt(Math.abs(projectProfit))}</p>
+                      <p className="text-xs text-muted-foreground mt-1">Received {fmt(totalReceived)} − Invested {fmt(totalInvested)}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-6 text-sm">
+                    <div className="text-center"><p className="text-xs text-muted-foreground">Total Billed</p><p className="text-lg font-bold">{fmt(ledgerSummary.totalBilled)}</p></div>
+                    <div className="text-center"><p className="text-xs text-muted-foreground">Contract Value</p><p className="text-lg font-bold">{fmt(project?.contract_value || 0)}</p></div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Fund Allocations */}
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><Landmark className="w-4 h-4" /> Fund Allocations from Borrowings</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {fundAllocDetails.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No funds allocated from borrowings</p>
+                ) : (
+                  <>
+                    {fundAllocDetails.map((fa: any) => (
+                      <div key={fa.id} className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
+                        <div>
+                          <p className="text-sm font-medium">{fa.borrowings?.lender || "Unknown"}</p>
+                          <p className="text-xs text-muted-foreground">{fa.date}{fa.note ? ` — ${fa.note}` : ""}</p>
+                        </div>
+                        <span className="font-bold text-sm text-primary">{fmt(fa.amount)}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-end font-bold text-sm px-3">Total: {fmt(fundAllocDetails.reduce((s: number, f: any) => s + f.amount, 0))}</div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Proportional Charges */}
+            {(ledgerSummary.processingCharges > 0 || ledgerSummary.bankCharges > 0 || ledgerSummary.penaltyCharges > 0) && (
+              <Card className="border-warning/20">
+                <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2 text-warning"><Receipt className="w-4 h-4" /> Proportional Borrowing Charges</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-3 gap-3">
+                    {ledgerSummary.processingCharges > 0 && <div className="p-3 rounded-lg bg-warning/5 text-center"><p className="text-xs text-muted-foreground">Processing Fee</p><p className="text-lg font-bold text-warning">{fmt(ledgerSummary.processingCharges)}</p></div>}
+                    {ledgerSummary.bankCharges > 0 && <div className="p-3 rounded-lg bg-warning/5 text-center"><p className="text-xs text-muted-foreground">Bank Charges</p><p className="text-lg font-bold text-warning">{fmt(ledgerSummary.bankCharges)}</p></div>}
+                    {ledgerSummary.penaltyCharges > 0 && <div className="p-3 rounded-lg bg-warning/5 text-center"><p className="text-xs text-muted-foreground">Penalty</p><p className="text-lg font-bold text-warning">{fmt(ledgerSummary.penaltyCharges)}</p></div>}
+                  </div>
+                  <div className="flex justify-end font-bold text-sm px-3 mt-3 text-warning">Total: {fmt(ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges)}</div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Interest */}
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><CreditCard className="w-4 h-4" /> Interest Charged</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {interestDetails.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No interest recorded</p>
+                ) : (
+                  <>
+                    {interestDetails.map((ie: any) => (
+                      <div key={ie.id} className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
+                        <div>
+                          <p className="text-sm font-medium">{ie.borrowings?.lender || "Unknown"}</p>
+                          <p className="text-xs text-muted-foreground">{ie.period_start} → {ie.period_end} • {ie.rate_used}% • Principal: {fmt(ie.principal_used)}</p>
+                        </div>
+                        <span className="font-bold text-sm text-destructive">{fmt(ie.amount)}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-end font-bold text-sm px-3 text-destructive">Total: {fmt(ledgerSummary.interest)}</div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Complete Cost Breakdown */}
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-base">Complete Cost Breakdown</CardTitle></CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Direct Expenses</span><span className="font-bold text-destructive">{fmt(ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Vendor Payments</span><span className="font-bold text-destructive">{fmt(ledgerSummary.vendorPayments)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Borrowing Charges</span><span className="font-bold text-warning">{fmt(ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Interest</span><span className="font-bold text-warning">{fmt(ledgerSummary.interest)}</span></div>
+                  <Separator />
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/10 font-bold"><span className="text-sm">Total Invested</span><span className="text-destructive">{fmt(totalInvested)}</span></div>
+                  <div className="mt-4" />
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5"><span className="text-sm font-medium">Client Payments Received</span><span className="font-bold text-success">{fmt(ledgerSummary.clientPayments)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5"><span className="text-sm font-medium">Retention Released</span><span className="font-bold text-success">{fmt(ledgerSummary.retentionReleased)}</span></div>
+                  <Separator />
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/10 font-bold"><span className="text-sm">Total Received</span><span className="text-success">{fmt(totalReceived)}</span></div>
+                  <div className="mt-4" />
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50"><span className="text-sm font-medium">Retention Still Held</span><span className="font-bold">{fmt(ledgerSummary.retentionHeld - ledgerSummary.retentionReleased)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50"><span className="text-sm font-medium">Receivable from Client</span><span className="font-bold">{fmt(ledgerSummary.totalBilled - ledgerSummary.clientPayments - ledgerSummary.retentionHeld)}</span></div>
+                  <Separator />
+                  <div className={`flex justify-between items-center py-3 px-4 rounded-lg font-bold text-lg ${projectProfit >= 0 ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                    <span>{projectProfit >= 0 ? "Net Profit" : "Net Loss"}</span>
+                    <span>{fmt(Math.abs(projectProfit))}</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+
             {expenses.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">No expenses recorded for this project</p>
             ) : (
