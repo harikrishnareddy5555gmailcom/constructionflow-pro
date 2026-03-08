@@ -99,7 +99,7 @@ export default function LoginPage() {
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary mb-4">
             <Building2 className="w-7 h-7 text-primary-foreground" />
           </div>
-          <h1 className="text-xl font-bold text-sidebar-accent-foreground">ContractFlow</h1>
+          <h1 className="text-xl font-bold text-sidebar-accent-foreground">SR CONSTRUCTIONS</h1>
           <p className="text-xs text-sidebar-foreground uppercase tracking-[0.2em] mt-1">ERP System</p>
         </div>
 

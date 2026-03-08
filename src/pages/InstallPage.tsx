@@ -48,7 +48,7 @@ const InstallPage = () => {
               <CheckCircle className="h-8 w-8 text-primary" />
             </div>
             <CardTitle className="text-2xl">Already Installed!</CardTitle>
-            <CardDescription>ContractFlow is installed on your device. Open it from your home screen.</CardDescription>
+            <CardDescription>SR CONSTRUCTIONS is installed on your device. Open it from your home screen.</CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -60,9 +60,9 @@ const InstallPage = () => {
       <Card className="max-w-md w-full">
         <CardHeader className="text-center">
           <div className="mx-auto mb-4">
-            <img src="/pwa-icon-192.png" alt="ContractFlow" className="h-20 w-20 rounded-2xl" />
+            <img src="/pwa-icon-192.png" alt="SR CONSTRUCTIONS" className="h-20 w-20 rounded-2xl" />
           </div>
-          <CardTitle className="text-2xl">Install ContractFlow</CardTitle>
+          <CardTitle className="text-2xl">Install SR CONSTRUCTIONS</CardTitle>
           <CardDescription>Install the app on your phone for quick access, offline support, and a native app experience.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
