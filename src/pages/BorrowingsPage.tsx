@@ -144,6 +144,13 @@ export default function BorrowingsPage() {
   const [newNotes, setNewNotes] = useState("");
   const [newProjectId, setNewProjectId] = useState("");
 
+  // Reminder fields
+  const [newReminderEnabled, setNewReminderEnabled] = useState(false);
+  const [newReminderType, setNewReminderType] = useState("emi");
+  const [newDueDay, setNewDueDay] = useState("1");
+  const [newEmiAmount, setNewEmiAmount] = useState("");
+  const [newReminderEndDate, setNewReminderEndDate] = useState("");
+
   const fetchData = async () => {
     setLoading(true);
     const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }] = await Promise.all([
