@@ -140,13 +140,14 @@ export default function BorrowingsPage() {
       toast.error("Enter a valid repayment amount");
       return;
     }
-    const { error } = await supabase.from("repayments").insert({
+    const { data, error } = await supabase.from("repayments").insert({
       borrowing_id: selectedBorrowing.id,
       amount: Number(repayAmount),
       date: repayDate,
       note: repayNote || "Repayment",
-    });
-    if (error) { toast.error("Failed to record repayment"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to record repayment"); return; }
+    await postLedger(repaymentLedger(data, selectedBorrowing.type));
     toast.success(`Repayment of ${fmt(Number(repayAmount))} recorded`);
     setRepayAmount(""); setRepayNote(""); setShowRepayForm(false);
     await fetchData();
