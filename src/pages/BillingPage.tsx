@@ -149,9 +149,13 @@ export default function BillingPage() {
             { key: "retentionDisplay", label: "Retention" },
             { key: "payableDisplay", label: "Payable" },
             { key: "status", label: "Status", render: (item: any) => (
-              <button onClick={() => handleStatusToggle(item.id, item.status)}>
+              canEdit ? (
+                <button onClick={() => handleStatusToggle(item.id, item.status)}>
+                  <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
+                </button>
+              ) : (
                 <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
-              </button>
+              )
             )},
           ]}
           data={bills}
