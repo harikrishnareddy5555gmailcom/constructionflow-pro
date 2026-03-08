@@ -506,7 +506,8 @@ export default function ProjectDetailPage() {
           </TabsContent>
         )}
 
-
+        {showFinancials && (
+          <TabsContent value="expenses" className="mt-4">
             {expenses.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">No expenses recorded for this project</p>
             ) : (
