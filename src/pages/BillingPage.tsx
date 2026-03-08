@@ -152,7 +152,7 @@ export default function BillingPage() {
     if (error) { toast.error("Failed to update bill"); return; }
 
     // Update ledger entries: delete old ones and re-create
-    await deleteLedgerByRef(editBill.id);
+    await deleteLedgerByRef("bills", editBill.id);
     await postLedger(clientBillLedger({
       id: editBill.id,
       date: editBill.date,
