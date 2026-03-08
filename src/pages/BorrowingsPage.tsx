@@ -521,17 +521,28 @@ export default function BorrowingsPage() {
                   {selectedBorrowing.allocations.length === 0 ? (
                     <p className="text-sm text-muted-foreground px-2">No allocations yet – money not assigned to any project</p>
                   ) : (
-                    <div className="text-sm space-y-1 max-h-32 overflow-y-auto">
-                      {selectedBorrowing.allocations.map(a => (
-                        <div key={a.id} className="flex justify-between px-3 py-2 rounded bg-muted/50">
-                          <div>
-                            <span className="font-medium">{a.projectName}</span>
-                            <span className="text-xs text-muted-foreground ml-2">{a.date}</span>
-                            {a.note && <span className="text-xs text-muted-foreground ml-1">— {a.note}</span>}
+                    <div className="text-sm space-y-1 max-h-40 overflow-y-auto">
+                      {selectedBorrowing.allocations.map(a => {
+                        const prop = selectedBorrowing.borrowed_amount > 0 ? a.amount / selectedBorrowing.borrowed_amount : 0;
+                        const propCharges = Math.round(selectedBorrowing.totalCharges * prop);
+                        return (
+                          <div key={a.id} className="px-3 py-2 rounded bg-muted/50">
+                            <div className="flex justify-between">
+                              <div>
+                                <span className="font-medium">{a.projectName}</span>
+                                <span className="text-xs text-muted-foreground ml-2">{a.date}</span>
+                                {a.note && <span className="text-xs text-muted-foreground ml-1">— {a.note}</span>}
+                              </div>
+                              <span className="font-medium text-primary">{fmt(a.amount)}</span>
+                            </div>
+                            {propCharges > 0 && (
+                              <p className="text-[10px] text-warning mt-0.5">
+                                Bears {fmt(propCharges)} charges ({(prop * 100).toFixed(0)}% of {fmt(selectedBorrowing.totalCharges)})
+                              </p>
+                            )}
                           </div>
-                          <span className="font-medium text-primary">{fmt(a.amount)}</span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
