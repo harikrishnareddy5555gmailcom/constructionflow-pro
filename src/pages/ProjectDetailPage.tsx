@@ -91,16 +91,20 @@ export default function ProjectDetailPage() {
     }, {});
     setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
 
-    // Calculate from ledger
-    const ls = { revenue: 0, expenses: 0, vendorPayments: 0, interest: 0, paymentsReceived: 0 };
+    // Calculate from ledger - Invested vs Received
+    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0 };
     (ledger || []).forEach(e => {
       const amt = e.amount || 0;
       switch (e.transaction_type) {
-        case "Client Bill": case "Retention Deduction": ls.revenue += amt; break;
+        case "Client Bill": ls.totalBilled += amt; break;
+        case "Retention Deduction": ls.totalBilled += amt; ls.retentionHeld += amt; break;
         case "Expense": ls.expenses += amt; break;
         case "Vendor Payment": ls.vendorPayments += amt; break;
+        case "Borrowing": case "Credit Card Withdrawal":
+          if (e.debit_account !== "Cash Account") ls.borrowingCharges += amt; break;
         case "Borrowing Interest": ls.interest += amt; break;
-        case "Client Payment": ls.paymentsReceived += amt; break;
+        case "Client Payment": ls.clientPayments += amt; break;
+        case "Retention Release": ls.retentionReleased += amt; break;
       }
     });
     setLedgerSummary(ls);
