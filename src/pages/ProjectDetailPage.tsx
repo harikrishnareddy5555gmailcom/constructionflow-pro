@@ -67,7 +67,7 @@ export default function ProjectDetailPage() {
       supabase.from("rental_payments").select("*"),
       supabase.from("work_logs").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("work_log_images").select("*"),
-      supabase.from("ledger_entries").select("transaction_type, amount").eq("project_id", id),
+      supabase.from("ledger_entries").select("transaction_type, debit_account, amount").eq("project_id", id),
     ]);
     setProject(proj);
     setExpenses(exp || []);
