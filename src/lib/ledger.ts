@@ -11,7 +11,8 @@ export type TransactionType =
   | "Client Payment"
   | "Retention Deduction"
   | "Retention Release"
-  | "Profit Distribution";
+  | "Profit Distribution"
+  | "Fund Allocation";
 
 export interface LedgerEntry {
   date: string;
@@ -59,27 +60,27 @@ export function expenseLedger(expense: { id: string; date: string; project_id?: 
   }];
 }
 
-export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_amount: number; processing_fee?: number | null; bank_charges?: number | null; penalty_charges?: number | null; type: string; lender: string }): LedgerEntry[] {
+export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_amount: number; processing_fee?: number | null; bank_charges?: number | null; penalty_charges?: number | null; type: string; lender: string; project_id?: string | null }): LedgerEntry[] {
   const entries: LedgerEntry[] = [];
   const isCreditCard = b.type === "credit-card";
   const liabilityAccount = isCreditCard ? "Credit Card Liability" : "Borrowing Liability";
 
-  // Main borrowing
   entries.push({
     date: b.borrow_date,
+    project_id: b.project_id || null,
     transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
     reference_module: "borrowings",
     reference_id: b.id,
     debit_account: "Cash Account",
     credit_account: liabilityAccount,
     amount: b.borrowed_amount,
-    description: `${isCreditCard ? "Credit card withdrawal" : "Loan"} from ${b.lender}`,
+    description: `${isCreditCard ? "Credit card" : "Loan"} from ${b.lender}`,
   });
 
-  // Processing fee
   if ((b.processing_fee || 0) > 0) {
     entries.push({
       date: b.borrow_date,
+      project_id: b.project_id || null,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings",
       reference_id: b.id,
@@ -90,10 +91,10 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
     });
   }
 
-  // Bank charges
   if ((b.bank_charges || 0) > 0) {
     entries.push({
       date: b.borrow_date,
+      project_id: b.project_id || null,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings",
       reference_id: b.id,
@@ -104,10 +105,10 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
     });
   }
 
-  // Penalty
   if ((b.penalty_charges || 0) > 0) {
     entries.push({
       date: b.borrow_date,
+      project_id: b.project_id || null,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings",
       reference_id: b.id,
@@ -135,9 +136,36 @@ export function repaymentLedger(r: { id: string; date: string; amount: number; n
   }];
 }
 
+export function fundAllocationLedger(a: { id: string; date: string; project_id: string; amount: number; lender: string }): LedgerEntry[] {
+  return [{
+    date: a.date,
+    project_id: a.project_id,
+    transaction_type: "Fund Allocation",
+    reference_module: "fund_allocations",
+    reference_id: a.id,
+    debit_account: "Project Fund",
+    credit_account: "Cash Account",
+    amount: a.amount,
+    description: `Fund allocated from ${a.lender}`,
+  }];
+}
+
+export function interestLedger(i: { id: string; period_end: string; project_id?: string | null; amount: number; lender: string }): LedgerEntry[] {
+  return [{
+    date: i.period_end,
+    project_id: i.project_id,
+    transaction_type: "Borrowing Interest",
+    reference_module: "interest_entries",
+    reference_id: i.id,
+    debit_account: "Interest Expense",
+    credit_account: "Interest Payable",
+    amount: i.amount,
+    description: `Interest charge – ${i.lender}`,
+  }];
+}
+
 export function clientBillLedger(bill: { id: string; date: string; project_id?: string | null; amount: number; retention_amount: number; payable_amount: number; bill_number: string }): LedgerEntry[] {
   const entries: LedgerEntry[] = [];
-  // Revenue entry
   entries.push({
     date: bill.date,
     project_id: bill.project_id,
@@ -149,7 +177,6 @@ export function clientBillLedger(bill: { id: string; date: string; project_id?: 
     amount: bill.payable_amount,
     description: `Bill ${bill.bill_number} – receivable`,
   });
-  // Retention entry
   if (bill.retention_amount > 0) {
     entries.push({
       date: bill.date,
