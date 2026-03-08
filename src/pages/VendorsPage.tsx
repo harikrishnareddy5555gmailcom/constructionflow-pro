@@ -13,6 +13,7 @@ import { useAuth } from "@/components/AuthProvider";
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function VendorsPage() {
+  const { canEdit } = useAuth();
   const [vendors, setVendors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
