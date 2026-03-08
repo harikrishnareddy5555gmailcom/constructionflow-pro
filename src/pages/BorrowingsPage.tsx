@@ -242,7 +242,7 @@ export default function BorrowingsPage() {
     if (error || !data) { toast.error("Failed to allocate funds"); return; }
     const projName = projects.find(p => p.id === allocProjectId)?.name || "";
     await postLedger(fundAllocationLedger({ ...data, lender: selectedBorrowing.lender, proportionalCharges }));
-    toast.success(`${fmt(Number(allocAmount))} allocated to ${projName}`);
+    toast.success(`${fmt(allocAmt)} allocated to ${projName}${totalPropCharges > 0 ? ` (+ ${fmt(totalPropCharges)} charges)` : ""}`);
     setAllocAmount(""); setAllocNote(""); setAllocProjectId(""); setShowAllocForm(false);
     await fetchData();
   };
