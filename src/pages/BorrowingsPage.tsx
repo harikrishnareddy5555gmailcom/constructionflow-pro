@@ -378,11 +378,13 @@ export default function BorrowingsPage() {
           <CardContent>
             <div className="space-y-2">
               {(() => {
-                const byProject: Record<string, { name: string; amount: number; sources: string[] }> = {};
+                const byProject: Record<string, { name: string; amount: number; charges: number; sources: string[] }> = {};
                 borrowings.forEach(b => {
                   b.allocations.forEach(a => {
-                    if (!byProject[a.project_id]) byProject[a.project_id] = { name: a.projectName || "—", amount: 0, sources: [] };
+                    if (!byProject[a.project_id]) byProject[a.project_id] = { name: a.projectName || "—", amount: 0, charges: 0, sources: [] };
                     byProject[a.project_id].amount += a.amount;
+                    const prop = b.borrowed_amount > 0 ? a.amount / b.borrowed_amount : 0;
+                    byProject[a.project_id].charges += Math.round(b.totalCharges * prop);
                     if (!byProject[a.project_id].sources.includes(b.lender)) byProject[a.project_id].sources.push(b.lender);
                   });
                 });
@@ -390,9 +392,15 @@ export default function BorrowingsPage() {
                   <div key={pid} className="flex justify-between items-center py-2.5 px-3 rounded-lg bg-muted/50">
                     <div>
                       <p className="font-medium text-sm">{data.name}</p>
-                      <p className="text-xs text-muted-foreground">From: {data.sources.join(", ")}</p>
+                      <p className="text-xs text-muted-foreground">
+                        From: {data.sources.join(", ")}
+                        {data.charges > 0 && <span className="text-warning ml-1">• Charges: {fmt(data.charges)}</span>}
+                      </p>
                     </div>
-                    <span className="font-bold text-primary">{fmt(data.amount)}</span>
+                    <div className="text-right">
+                      <span className="font-bold text-primary">{fmt(data.amount)}</span>
+                      {data.charges > 0 && <p className="text-[10px] text-warning">+ {fmt(data.charges)} charges</p>}
+                    </div>
                   </div>
                 ));
               })()}
