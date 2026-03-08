@@ -10,6 +10,7 @@ import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientBillLedger, deleteLedgerByRef } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
