@@ -21,6 +21,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { postLedger, borrowingLedger, repaymentLedger, fundAllocationLedger, interestLedger } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
+import { ReminderSection } from "@/components/ReminderSection";
 
 type BorrowingRow = Tables<"borrowings">;
 type RepaymentRow = Tables<"repayments">;
@@ -774,6 +775,9 @@ export default function BorrowingsPage() {
                     </div>
                   </div>
                 )}
+
+                {/* Reminders Section */}
+                <ReminderSection borrowingId={selectedBorrowing.id} canAdmin={canAdmin} />
 
                 {/* Action forms */}
                 {showAllocForm ? (
