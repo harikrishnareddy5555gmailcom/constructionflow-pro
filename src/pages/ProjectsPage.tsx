@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => {
   if (n >= 10000000) return `₹${(n / 10000000).toFixed(1)} Cr`;
@@ -24,6 +25,7 @@ const fmt = (n: number) => {
 const statuses = ["Not Started", "In Progress", "On Hold", "Completed"];
 
 export default function ProjectsPage() {
+  const { canEdit } = useAuth();
   const [projects, setProjects] = useState<Tables<"projects">[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -73,6 +75,7 @@ export default function ProjectsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Projects" description="Manage all construction projects">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> New Project</Button>
@@ -105,6 +108,7 @@ export default function ProjectsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {/* Filters */}

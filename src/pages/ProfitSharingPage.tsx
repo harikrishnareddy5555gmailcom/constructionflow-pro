@@ -10,10 +10,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Users, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function ProfitSharingPage() {
+  const { canAdmin } = useAuth();
   const [partners, setPartners] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [shares, setShares] = useState<any[]>([]);
@@ -118,6 +120,7 @@ export default function ProfitSharingPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Profit Sharing" description="Partner profit distribution – calculated from ledger">
+        {canAdmin && (
         <div className="flex gap-2">
           <Dialog open={addPartnerOpen} onOpenChange={setAddPartnerOpen}>
             <DialogTrigger asChild>
@@ -166,6 +169,7 @@ export default function ProfitSharingPage() {
             </DialogContent>
           </Dialog>
         </div>
+        )}
       </PageHeader>
 
       {partners.length > 0 && (

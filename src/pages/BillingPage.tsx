@@ -10,10 +10,12 @@ import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientBillLedger, deleteLedgerByRef } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function BillingPage() {
+  const { canEdit } = useAuth();
   const [bills, setBills] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,6 +93,7 @@ export default function BillingPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Client Billing" description="Manage client bills and invoices">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> New Bill</Button>
@@ -129,6 +132,7 @@ export default function BillingPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {loading ? (
@@ -145,9 +149,13 @@ export default function BillingPage() {
             { key: "retentionDisplay", label: "Retention" },
             { key: "payableDisplay", label: "Payable" },
             { key: "status", label: "Status", render: (item: any) => (
-              <button onClick={() => handleStatusToggle(item.id, item.status)}>
+              canEdit ? (
+                <button onClick={() => handleStatusToggle(item.id, item.status)}>
+                  <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
+                </button>
+              ) : (
                 <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
-              </button>
+              )
             )},
           ]}
           data={bills}

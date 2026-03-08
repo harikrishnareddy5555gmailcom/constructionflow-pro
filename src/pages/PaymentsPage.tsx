@@ -10,10 +10,12 @@ import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientPaymentLedger } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function PaymentsPage() {
+  const { canEdit } = useAuth();
   const [payments, setPayments] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +74,7 @@ export default function PaymentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Payments" description="Track client payments received">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Record Payment</Button>
@@ -109,6 +112,7 @@ export default function PaymentsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>

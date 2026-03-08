@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/components/AuthProvider";
 import { AppLayout } from "@/components/AppLayout";
+import { RoleGuard } from "@/components/RoleGuard";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import ProjectsPage from "./pages/ProjectsPage";
@@ -37,22 +38,27 @@ const App = () => (
             <Route path="/login" element={<LoginPage />} />
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route element={<AppLayout />}>
+              {/* All roles */}
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:id" element={<ProjectDetailPage />} />
               <Route path="/work-logs" element={<WorkLogsPage />} />
-              <Route path="/expenses" element={<ExpensesPage />} />
-              <Route path="/borrowings" element={<BorrowingsPage />} />
-              <Route path="/billing" element={<BillingPage />} />
-              <Route path="/payments" element={<PaymentsPage />} />
-              <Route path="/retention" element={<RetentionPage />} />
-              <Route path="/vendors" element={<VendorsPage />} />
-              <Route path="/profit-sharing" element={<ProfitSharingPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/users" element={<UsersPage />} />
-              <Route path="/permissions" element={<PermissionsPage />} />
-              <Route path="/activity-log" element={<ActivityLogPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
+
+              {/* Admin + Manager */}
+              <Route path="/expenses" element={<RoleGuard allowedRoles={["admin", "manager"]}><ExpensesPage /></RoleGuard>} />
+              <Route path="/billing" element={<RoleGuard allowedRoles={["admin", "manager"]}><BillingPage /></RoleGuard>} />
+              <Route path="/payments" element={<RoleGuard allowedRoles={["admin", "manager"]}><PaymentsPage /></RoleGuard>} />
+              <Route path="/retention" element={<RoleGuard allowedRoles={["admin", "manager"]}><RetentionPage /></RoleGuard>} />
+              <Route path="/vendors" element={<RoleGuard allowedRoles={["admin", "manager"]}><VendorsPage /></RoleGuard>} />
+              <Route path="/reports" element={<RoleGuard allowedRoles={["admin", "manager"]}><ReportsPage /></RoleGuard>} />
+              <Route path="/activity-log" element={<RoleGuard allowedRoles={["admin", "manager"]}><ActivityLogPage /></RoleGuard>} />
+
+              {/* Admin only */}
+              <Route path="/borrowings" element={<RoleGuard allowedRoles={["admin"]}><BorrowingsPage /></RoleGuard>} />
+              <Route path="/profit-sharing" element={<RoleGuard allowedRoles={["admin"]}><ProfitSharingPage /></RoleGuard>} />
+              <Route path="/users" element={<RoleGuard allowedRoles={["admin"]}><UsersPage /></RoleGuard>} />
+              <Route path="/permissions" element={<RoleGuard allowedRoles={["admin"]}><PermissionsPage /></RoleGuard>} />
+              <Route path="/settings" element={<RoleGuard allowedRoles={["admin"]}><SettingsPage /></RoleGuard>} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

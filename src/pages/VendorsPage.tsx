@@ -8,10 +8,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Plus, Search, Phone, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function VendorsPage() {
+  const { canEdit } = useAuth();
   const [vendors, setVendors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -50,6 +52,7 @@ export default function VendorsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Vendors" description="Manage contractors and suppliers">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Vendor</Button>
@@ -65,6 +68,7 @@ export default function VendorsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       <div className="relative max-w-sm">

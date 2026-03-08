@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { postLedger, borrowingLedger, repaymentLedger } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 
 // ─── Types ───────────────────────────────────────────────────────
 type BorrowingRow = Tables<"borrowings">;
@@ -59,6 +60,7 @@ const enrichBorrowing = (b: BorrowingRow, repayments: RepaymentRow[]): Borrowing
 };
 
 export default function BorrowingsPage() {
+  const { canAdmin } = useAuth();
   const [borrowings, setBorrowings] = useState<BorrowingWithRepayments[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBorrowing, setSelectedBorrowing] = useState<BorrowingWithRepayments | null>(null);
@@ -170,6 +172,7 @@ export default function BorrowingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Borrowings" description="Track borrowed money, charges, interest & repayments">
+        {canAdmin && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Borrowing</Button>
@@ -204,6 +207,7 @@ export default function BorrowingsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {/* Cash-in-Hand Hero */}

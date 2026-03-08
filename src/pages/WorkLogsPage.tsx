@@ -13,6 +13,7 @@ import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight, Check, X
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
+import { useAuth } from "@/components/AuthProvider";
 
 type WorkLog = Tables<"work_logs"> & {
   images: Tables<"work_log_images">[];
@@ -20,6 +21,7 @@ type WorkLog = Tables<"work_logs"> & {
 };
 
 export default function WorkLogsPage() {
+  const { canEdit } = useAuth();
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImages, setSelectedImages] = useState<string[] | null>(null);
@@ -128,6 +130,7 @@ export default function WorkLogsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Work Logs" description="Daily work progress entries">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Work Log</Button>
@@ -158,6 +161,7 @@ export default function WorkLogsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {/* Hidden file input for image uploads */}
@@ -195,6 +199,7 @@ export default function WorkLogsPage() {
                       )}
                     </div>
                   </div>
+                  {canEdit && (
                   <div className="flex items-center gap-1 flex-shrink-0">
                     <Button
                       variant="ghost"
@@ -229,6 +234,7 @@ export default function WorkLogsPage() {
                       </>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {log.images.length > 0 && (

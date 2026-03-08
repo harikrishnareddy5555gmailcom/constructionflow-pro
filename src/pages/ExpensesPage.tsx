@@ -10,11 +10,13 @@ import { Plus, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, expenseLedger } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const categories = ["Material", "Labour", "Vehicle", "Equipment", "Fuel", "Food", "Office", "Other"];
 
 export default function ExpensesPage() {
+  const { canEdit } = useAuth();
   const [expenses, setExpenses] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,6 +72,7 @@ export default function ExpensesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Expenses" description="Track all project expenses">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Expense</Button>
@@ -104,6 +107,7 @@ export default function ExpensesPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       <div className="relative max-w-sm">
