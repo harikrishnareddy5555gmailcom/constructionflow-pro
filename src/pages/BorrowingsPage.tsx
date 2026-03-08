@@ -697,12 +697,19 @@ export default function BorrowingsPage() {
                     </h4>
                     <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.repayments.map(r => (
-                        <div key={r.id} className="flex justify-between px-3 py-2 rounded-lg bg-muted/50 border text-sm">
+                        <div key={r.id} className="flex justify-between items-center px-3 py-2 rounded-lg bg-muted/50 border text-sm">
                           <div>
                             <span className="text-muted-foreground">{r.date}</span>
                             {r.note && <span className="text-xs text-muted-foreground ml-2">— {r.note}</span>}
                           </div>
-                          <span className="font-medium text-success">{fmt(r.amount)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-success">{fmt(r.amount)}</span>
+                            {canAdmin && (
+                              <button onClick={() => setDeleteTarget({ type: "repayment", id: r.id, label: `${fmt(r.amount)} repayment on ${r.date}` })} className="text-destructive/50 hover:text-destructive transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
