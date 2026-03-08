@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { postLedger, borrowingLedger, repaymentLedger } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 
 // ─── Types ───────────────────────────────────────────────────────
 type BorrowingRow = Tables<"borrowings">;
