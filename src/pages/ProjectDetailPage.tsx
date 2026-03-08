@@ -37,7 +37,7 @@ export default function ProjectDetailPage() {
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [ledgerSummary, setLedgerSummary] = useState({ revenue: 0, expenses: 0, vendorPayments: 0, interest: 0, paymentsReceived: 0 });
+  const [ledgerSummary, setLedgerSummary] = useState({ totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0 });
   const [selectedRental, setSelectedRental] = useState<EquipmentRental | null>(null);
 
   // Add rental form
@@ -67,7 +67,7 @@ export default function ProjectDetailPage() {
       supabase.from("rental_payments").select("*"),
       supabase.from("work_logs").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("work_log_images").select("*"),
-      supabase.from("ledger_entries").select("transaction_type, amount").eq("project_id", id),
+      supabase.from("ledger_entries").select("transaction_type, debit_account, amount").eq("project_id", id),
     ]);
     setProject(proj);
     setExpenses(exp || []);
@@ -91,16 +91,20 @@ export default function ProjectDetailPage() {
     }, {});
     setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
 
-    // Calculate from ledger
-    const ls = { revenue: 0, expenses: 0, vendorPayments: 0, interest: 0, paymentsReceived: 0 };
+    // Calculate from ledger - Invested vs Received
+    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0 };
     (ledger || []).forEach(e => {
       const amt = e.amount || 0;
       switch (e.transaction_type) {
-        case "Client Bill": case "Retention Deduction": ls.revenue += amt; break;
+        case "Client Bill": ls.totalBilled += amt; break;
+        case "Retention Deduction": ls.totalBilled += amt; ls.retentionHeld += amt; break;
         case "Expense": ls.expenses += amt; break;
         case "Vendor Payment": ls.vendorPayments += amt; break;
+        case "Borrowing": case "Credit Card Withdrawal":
+          if (e.debit_account !== "Cash Account") ls.borrowingCharges += amt; break;
         case "Borrowing Interest": ls.interest += amt; break;
-        case "Client Payment": ls.paymentsReceived += amt; break;
+        case "Client Payment": ls.clientPayments += amt; break;
+        case "Retention Release": ls.retentionReleased += amt; break;
       }
     });
     setLedgerSummary(ls);
@@ -113,7 +117,9 @@ export default function ProjectDetailPage() {
   const totalPaymentsAmt = payments.reduce((s, p) => s + p.amount, 0);
   const totalRentalAdvance = rentals.reduce((s, r) => s + (r.advance_paid || 0), 0);
   const totalRentalPaid = rentals.reduce((s, r) => s + r.totalPaid, 0);
-  const projectProfit = ledgerSummary.revenue - ledgerSummary.expenses - ledgerSummary.vendorPayments - ledgerSummary.interest;
+  const totalInvested = ledgerSummary.expenses + ledgerSummary.vendorPayments + ledgerSummary.borrowingCharges + ledgerSummary.interest;
+  const totalReceived = ledgerSummary.clientPayments + ledgerSummary.retentionReleased;
+  const projectProfit = totalReceived - totalInvested;
 
   const handleAddRental = async () => {
     if (!rName) { toast.error("Enter equipment name"); return; }
@@ -192,11 +198,11 @@ export default function ProjectDetailPage() {
 
       {/* Financial Summary – from Ledger */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Revenue (Ledger)" value={fmt(ledgerSummary.revenue)} icon={Receipt} variant="accent" />
-        <StatCard title="Expenses (Ledger)" value={fmt(ledgerSummary.expenses)} icon={Receipt} variant="warning" />
-        <StatCard title="Payments In (Ledger)" value={fmt(ledgerSummary.paymentsReceived)} icon={CreditCard} variant="success" />
+        <StatCard title="Total Invested" value={fmt(totalInvested)} icon={Receipt} variant="warning" subtitle={`Exp: ${fmt(ledgerSummary.expenses)} + Vendor: ${fmt(ledgerSummary.vendorPayments)}`} />
+        <StatCard title="Total Received" value={fmt(totalReceived)} icon={CreditCard} variant="success" subtitle={`Payments: ${fmt(ledgerSummary.clientPayments)}`} />
+        <StatCard title="Total Billed" value={fmt(ledgerSummary.totalBilled)} icon={Landmark} variant="accent" subtitle={`Retention held: ${fmt(ledgerSummary.retentionHeld - ledgerSummary.retentionReleased)}`} />
         <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid + totalRentalAdvance)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
-        <StatCard title="Profit (Ledger)" value={fmt(projectProfit)} icon={TrendingUp} variant="primary" />
+        <StatCard title={projectProfit >= 0 ? "Profit" : "Loss"} value={fmt(Math.abs(projectProfit))} icon={TrendingUp} variant={projectProfit >= 0 ? "success" : "warning"} />
       </div>
 
       {/* Tabs */}
