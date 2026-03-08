@@ -646,7 +646,14 @@ export default function BorrowingsPage() {
                                 <span className="font-medium">{a.projectName}</span>
                                 <span className="text-xs text-muted-foreground ml-2">{a.date}</span>
                               </div>
-                              <span className="font-semibold text-primary shrink-0 ml-2">{fmt(a.amount)}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-primary shrink-0">{fmt(a.amount)}</span>
+                                {canAdmin && (
+                                  <button onClick={() => setDeleteTarget({ type: "allocation", id: a.id, label: `${fmt(a.amount)} allocation to ${a.projectName}` })} className="text-destructive/50 hover:text-destructive transition-colors">
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                             {propCharges > 0 && (
                               <p className="text-[10px] text-warning mt-0.5">Bears {fmt(propCharges)} charges</p>
