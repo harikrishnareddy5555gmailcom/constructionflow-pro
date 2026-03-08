@@ -126,6 +126,9 @@ export default function BorrowingsPage() {
 
   const [showInterestForm, setShowInterestForm] = useState(false);
   const [intProjectId, setIntProjectId] = useState("");
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState<{ type: "borrowing" | "allocation" | "interest" | "repayment"; id: string; label: string } | null>(null);
   const [intAmount, setIntAmount] = useState("");
   const [intPeriodStart, setIntPeriodStart] = useState("");
   const [intPeriodEnd, setIntPeriodEnd] = useState(TODAY);
