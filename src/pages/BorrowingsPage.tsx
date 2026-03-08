@@ -144,6 +144,13 @@ export default function BorrowingsPage() {
   const [newNotes, setNewNotes] = useState("");
   const [newProjectId, setNewProjectId] = useState("");
 
+  // Reminder fields
+  const [newReminderEnabled, setNewReminderEnabled] = useState(false);
+  const [newReminderType, setNewReminderType] = useState("emi");
+  const [newDueDay, setNewDueDay] = useState("1");
+  const [newEmiAmount, setNewEmiAmount] = useState("");
+  const [newReminderEndDate, setNewReminderEndDate] = useState("");
+
   const fetchData = async () => {
     setLoading(true);
     const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }] = await Promise.all([
@@ -205,10 +212,24 @@ export default function BorrowingsPage() {
     }).select().single();
     if (error || !data) { toast.error("Failed to add borrowing"); return; }
     await postLedger(borrowingLedger(data));
+    // Create reminder if enabled
+    if (newReminderEnabled && data) {
+      await supabase.from("borrowing_reminders").insert({
+        borrowing_id: data.id,
+        reminder_type: newReminderType,
+        due_day: Number(newDueDay) || 1,
+        emi_amount: Number(newEmiAmount) || 0,
+        start_date: newDate,
+        end_date: newReminderEndDate || null,
+        notes: `${newReminderType === "emi" ? "EMI" : newReminderType === "credit_card_due" ? "Credit Card Due" : "Repayment"} for ${newLender}`,
+        is_active: true,
+      });
+    }
     toast.success("Borrowing added");
     setAddOpen(false);
     setNewLender(""); setNewAmount(""); setNewRate(""); setNewProcessing("");
     setNewBankCharges(""); setNewPenalty(""); setNewNotes(""); setNewProjectId("");
+    setNewReminderEnabled(false); setNewReminderType("emi"); setNewDueDay("1"); setNewEmiAmount(""); setNewReminderEndDate("");
     fetchData();
   };
 
@@ -359,6 +380,44 @@ export default function BorrowingsPage() {
                   </div>
                   <div className="space-y-1.5"><Label>Borrow Date</Label><Input type="date" value={newDate} onChange={e => setNewDate(e.target.value)} /></div>
                   <div className="space-y-1.5"><Label>Notes</Label><Input placeholder="Optional notes" value={newNotes} onChange={e => setNewNotes(e.target.value)} /></div>
+                  
+                  {/* ─── Reminder / Due Date Section ─── */}
+                  <Separator />
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <input type="checkbox" id="reminder-toggle" checked={newReminderEnabled} onChange={e => setNewReminderEnabled(e.target.checked)} className="rounded border-input" />
+                      <Label htmlFor="reminder-toggle" className="text-sm font-medium cursor-pointer">Set Payment Reminder / Due Date</Label>
+                    </div>
+                    {newReminderEnabled && (
+                      <div className="space-y-3 pl-1 border-l-2 border-primary/20 ml-1 pb-1">
+                        <div className="space-y-1.5">
+                          <Label>Reminder Type</Label>
+                          <Select value={newReminderType} onValueChange={setNewReminderType}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="emi">EMI Payment</SelectItem>
+                              <SelectItem value="repayment">Loan Repayment</SelectItem>
+                              <SelectItem value="credit_card_due">Credit Card Due Date</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <Label>Due Day of Month</Label>
+                            <Input type="number" min="1" max="31" placeholder="5" value={newDueDay} onChange={e => setNewDueDay(e.target.value)} />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label>{newReminderType === "emi" ? "EMI Amount (₹)" : "Due Amount (₹)"}</Label>
+                            <Input type="number" placeholder="25000" value={newEmiAmount} onChange={e => setNewEmiAmount(e.target.value)} />
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>End Date (optional)</Label>
+                          <Input type="date" value={newReminderEndDate} onChange={e => setNewReminderEndDate(e.target.value)} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <Button className="w-full mt-2" onClick={handleAddBorrowing}>Add Borrowing</Button>
               </div>
