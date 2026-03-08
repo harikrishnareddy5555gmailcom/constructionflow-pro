@@ -1,18 +1,19 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, FolderKanban, ClipboardList, Receipt,
   Landmark, FileText, CreditCard, ShieldCheck, Users2,
   HardHat, PieChart, Settings, Activity, Lock, Menu, X,
-  ChevronDown, Building2, TrendingUp
+  Building2, TrendingUp, LogOut
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/components/AuthProvider";
+import { supabase } from "@/integrations/supabase/client";
 
 interface NavItem {
   label: string;
   path: string;
   icon: React.ElementType;
-  children?: { label: string; path: string }[];
 }
 
 const navItems: NavItem[] = [
@@ -35,10 +36,36 @@ const navItems: NavItem[] = [
 
 export function AppSidebar() {
   const location = useLocation();
+  const { user, signOut } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profile, setProfile] = useState<{ full_name: string; role: string } | null>(null);
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + "/");
+
+  useEffect(() => {
+    if (!user) return;
+    const fetchProfile = async () => {
+      const [{ data: p }, { data: r }] = await Promise.all([
+        supabase.from("profiles").select("full_name").eq("id", user.id).single(),
+        supabase.from("user_roles").select("role").eq("user_id", user.id).single(),
+      ]);
+      setProfile({
+        full_name: p?.full_name || user.email || "User",
+        role: r?.role || "viewer",
+      });
+    };
+    fetchProfile();
+  }, [user]);
+
+  const initials = (profile?.full_name || "U")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  const roleLabel = profile?.role === "admin" ? "Administrator" : profile?.role === "manager" ? "Manager" : "Viewer";
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full">
@@ -79,17 +106,26 @@ export function AppSidebar() {
         })}
       </nav>
 
-      {/* User */}
+      {/* User + Logout */}
       {!collapsed && (
         <div className="border-t border-sidebar-border p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-sidebar-muted flex items-center justify-center text-xs font-semibold text-sidebar-accent-foreground">
-              AD
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-sidebar-accent flex items-center justify-center text-xs font-semibold text-sidebar-accent-foreground shrink-0">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-sidebar-accent-foreground truncate">{profile?.full_name || "User"}</p>
+                <p className="text-[10px] text-sidebar-foreground">{roleLabel}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-medium text-sidebar-accent-foreground">Admin User</p>
-              <p className="text-[10px] text-sidebar-foreground">Administrator</p>
-            </div>
+            <button
+              onClick={signOut}
+              className="p-1.5 rounded-md text-sidebar-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}
