@@ -1,53 +1,101 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/PageHeader";
-import { DataTable, StatusBadge } from "@/components/DataTable";
+import { DataTable } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Plus, Search } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
-const mockExpenses = [
-  { id: 1, project: "Highway Bridge Section A", category: "Material", description: "Steel TMT Bars 500kg", amount: "₹4,50,000", date: "2025-06-01" },
-  { id: 2, project: "Highway Bridge Section A", category: "Labour", description: "Mason wages - Week 22", amount: "₹1,20,000", date: "2025-05-28" },
-  { id: 3, project: "Commercial Complex Phase 2", category: "Vehicle", description: "Concrete mixer rental", amount: "₹35,000", date: "2025-05-25" },
-  { id: 4, project: "Commercial Complex Phase 2", category: "Equipment", description: "Scaffolding material", amount: "₹78,000", date: "2025-05-20" },
-  { id: 5, project: "Flyover Construction", category: "Material", description: "Cement 200 bags", amount: "₹1,40,000", date: "2025-05-18" },
-  { id: 6, project: "Water Treatment Plant", category: "Labour", description: "Plumber wages", amount: "₹45,000", date: "2025-05-15" },
-];
+const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const categories = ["Material", "Labour", "Vehicle", "Equipment", "Fuel", "Food", "Office", "Other"];
 
 export default function ExpensesPage() {
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [eProjectId, setEProjectId] = useState("");
+  const [eCategory, setECategory] = useState("");
+  const [eDescription, setEDescription] = useState("");
+  const [eAmount, setEAmount] = useState("");
+  const [eDate, setEDate] = useState(new Date().toISOString().split("T")[0]);
 
-  const filtered = mockExpenses.filter(
-    (e) => e.description.toLowerCase().includes(search.toLowerCase()) || e.project.toLowerCase().includes(search.toLowerCase())
+  const fetchData = async () => {
+    setLoading(true);
+    const [{ data: exp }, { data: proj }] = await Promise.all([
+      supabase.from("expenses").select("*").order("date", { ascending: false }),
+      supabase.from("projects").select("id, name"),
+    ]);
+    setProjects(proj || []);
+    setExpenses((exp || []).map(e => ({
+      ...e,
+      projectName: (proj || []).find(p => p.id === e.project_id)?.name || "—",
+      amountDisplay: fmt(e.amount),
+    })));
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchData(); }, []);
+
+  const filtered = expenses.filter(
+    (e) => (e.description || "").toLowerCase().includes(search.toLowerCase()) || (e.projectName || "").toLowerCase().includes(search.toLowerCase())
   );
+
+  const handleAdd = async () => {
+    if (!eAmount || Number(eAmount) <= 0) { toast.error("Enter valid amount"); return; }
+    const { error } = await supabase.from("expenses").insert({
+      project_id: eProjectId || null,
+      category: eCategory || null,
+      description: eDescription || null,
+      amount: Number(eAmount),
+      date: eDate,
+    });
+    if (error) { toast.error("Failed to add expense"); return; }
+    toast.success("Expense added");
+    setAddOpen(false);
+    setEDescription(""); setEAmount(""); setEProjectId(""); setECategory("");
+    fetchData();
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader title="Expenses" description="Track all project expenses">
-        <Dialog>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Expense</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Add Expense</DialogTitle></DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="space-y-2"><Label>Project</Label>
-                <Select><SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
-                  <SelectContent><SelectItem value="1">Highway Bridge Section A</SelectItem><SelectItem value="2">Commercial Complex Phase 2</SelectItem></SelectContent>
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label>Project</Label>
+                <Select value={eProjectId} onValueChange={setEProjectId}>
+                  <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
+                  <SelectContent>
+                    {projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                  </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Category</Label>
-                <Select><SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
-                  <SelectContent><SelectItem value="labour">Labour</SelectItem><SelectItem value="material">Material</SelectItem><SelectItem value="vehicle">Vehicle</SelectItem><SelectItem value="equipment">Equipment</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
-                </Select>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Category</Label>
+                  <Select value={eCategory} onValueChange={setECategory}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      {categories.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" value={eAmount} onChange={e => setEAmount(e.target.value)} /></div>
               </div>
-              <div className="space-y-2"><Label>Amount (₹)</Label><Input type="number" placeholder="Enter amount" /></div>
-              <div className="space-y-2"><Label>Date</Label><Input type="date" /></div>
-              <div className="space-y-2"><Label>Description</Label><Input placeholder="Describe the expense" /></div>
-              <Button className="w-full mt-2">Add Expense</Button>
+              <div className="space-y-1.5"><Label>Description</Label><Input placeholder="Steel TMT Bars 500kg" value={eDescription} onChange={e => setEDescription(e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>Date</Label><Input type="date" value={eDate} onChange={e => setEDate(e.target.value)} /></div>
+              <Button className="w-full" onClick={handleAdd}>Add Expense</Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -58,16 +106,20 @@ export default function ExpensesPage() {
         <Input placeholder="Search expenses..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      <DataTable
-        columns={[
-          { key: "date", label: "Date" },
-          { key: "project", label: "Project" },
-          { key: "category", label: "Category" },
-          { key: "description", label: "Description" },
-          { key: "amount", label: "Amount" },
-        ]}
-        data={filtered}
-      />
+      {loading ? (
+        <p className="text-center text-muted-foreground py-8">Loading...</p>
+      ) : (
+        <DataTable
+          columns={[
+            { key: "date", label: "Date" },
+            { key: "projectName", label: "Project" },
+            { key: "category", label: "Category" },
+            { key: "description", label: "Description" },
+            { key: "amountDisplay", label: "Amount" },
+          ]}
+          data={filtered}
+        />
+      )}
     </div>
   );
 }
