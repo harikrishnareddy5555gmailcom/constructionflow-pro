@@ -36,28 +36,26 @@ const App = () => (
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/" element={<Navigate to="/projects" replace />} />
             <Route element={<AppLayout />}>
-              {/* All roles */}
-              <Route path="/dashboard" element={<DashboardPage />} />
+              {/* All roles: Projects + Work Logs (filtered by access) */}
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:id" element={<ProjectDetailPage />} />
               <Route path="/work-logs" element={<WorkLogsPage />} />
 
-              {/* Admin + Manager */}
-              <Route path="/expenses" element={<RoleGuard allowedRoles={["admin", "manager"]}><ExpensesPage /></RoleGuard>} />
-              <Route path="/billing" element={<RoleGuard allowedRoles={["admin", "manager"]}><BillingPage /></RoleGuard>} />
-              <Route path="/payments" element={<RoleGuard allowedRoles={["admin", "manager"]}><PaymentsPage /></RoleGuard>} />
-              <Route path="/retention" element={<RoleGuard allowedRoles={["admin", "manager"]}><RetentionPage /></RoleGuard>} />
-              <Route path="/vendors" element={<RoleGuard allowedRoles={["admin", "manager"]}><VendorsPage /></RoleGuard>} />
-              <Route path="/reports" element={<RoleGuard allowedRoles={["admin", "manager"]}><ReportsPage /></RoleGuard>} />
-              <Route path="/activity-log" element={<RoleGuard allowedRoles={["admin", "manager"]}><ActivityLogPage /></RoleGuard>} />
-
               {/* Admin only */}
+              <Route path="/dashboard" element={<RoleGuard allowedRoles={["admin"]}><DashboardPage /></RoleGuard>} />
+              <Route path="/expenses" element={<RoleGuard allowedRoles={["admin"]}><ExpensesPage /></RoleGuard>} />
+              <Route path="/billing" element={<RoleGuard allowedRoles={["admin"]}><BillingPage /></RoleGuard>} />
+              <Route path="/payments" element={<RoleGuard allowedRoles={["admin"]}><PaymentsPage /></RoleGuard>} />
+              <Route path="/retention" element={<RoleGuard allowedRoles={["admin"]}><RetentionPage /></RoleGuard>} />
+              <Route path="/vendors" element={<RoleGuard allowedRoles={["admin"]}><VendorsPage /></RoleGuard>} />
               <Route path="/borrowings" element={<RoleGuard allowedRoles={["admin"]}><BorrowingsPage /></RoleGuard>} />
               <Route path="/profit-sharing" element={<RoleGuard allowedRoles={["admin"]}><ProfitSharingPage /></RoleGuard>} />
+              <Route path="/reports" element={<RoleGuard allowedRoles={["admin"]}><ReportsPage /></RoleGuard>} />
               <Route path="/users" element={<RoleGuard allowedRoles={["admin"]}><UsersPage /></RoleGuard>} />
               <Route path="/permissions" element={<RoleGuard allowedRoles={["admin"]}><PermissionsPage /></RoleGuard>} />
+              <Route path="/activity-log" element={<RoleGuard allowedRoles={["admin"]}><ActivityLogPage /></RoleGuard>} />
               <Route path="/settings" element={<RoleGuard allowedRoles={["admin"]}><SettingsPage /></RoleGuard>} />
             </Route>
             <Route path="*" element={<NotFound />} />

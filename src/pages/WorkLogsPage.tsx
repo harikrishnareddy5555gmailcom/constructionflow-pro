@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight, Check, X, Upload } from "lucide-react";
+import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight, Check, X, Upload, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
@@ -21,7 +21,7 @@ type WorkLog = Tables<"work_logs"> & {
 };
 
 export default function WorkLogsPage() {
-  const { canEdit } = useAuth();
+  const { canAdmin, canEdit, role, accessibleProjects } = useAuth();
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImages, setSelectedImages] = useState<string[] | null>(null);
@@ -43,24 +43,39 @@ export default function WorkLogsPage() {
       supabase.from("work_log_images").select("*"),
       supabase.from("projects").select("id, name"),
     ]);
-    setProjects(proj || []);
+
+    // Filter projects by access
+    let filteredProjects = proj || [];
+    if (role !== "admin") {
+      filteredProjects = filteredProjects.filter(p => accessibleProjects.includes(p.id));
+    }
+    setProjects(filteredProjects);
+
     const imagesByLog = (images || []).reduce<Record<string, Tables<"work_log_images">[]>>((acc, img) => {
       (acc[img.work_log_id] = acc[img.work_log_id] || []).push(img);
       return acc;
     }, {});
-    const enriched = (logs || []).map(l => ({
+
+    let enriched = (logs || []).map(l => ({
       ...l,
       images: imagesByLog[l.id] || [],
       projectName: (proj || []).find(p => p.id === l.project_id)?.name || "No Project",
     }));
+
+    // Filter work logs by accessible projects for non-admin
+    if (role !== "admin") {
+      enriched = enriched.filter(l => l.project_id && accessibleProjects.includes(l.project_id));
+    }
+
     setWorkLogs(enriched);
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [accessibleProjects, role]);
 
   const handleAdd = async () => {
     if (!newDescription) { toast.error("Enter description"); return; }
+    if (!newProjectId) { toast.error("Select a project"); return; }
     const { error } = await supabase.from("work_logs").insert({
       project_id: newProjectId || null,
       date: newDate,
@@ -74,10 +89,21 @@ export default function WorkLogsPage() {
     fetchData();
   };
 
+  // Admin and Manager can approve/reject
   const handleStatusChange = async (logId: string, newStatus: string) => {
     const { error } = await supabase.from("work_logs").update({ status: newStatus }).eq("id", logId);
     if (error) { toast.error("Failed to update status"); return; }
     toast.success(`Work log ${newStatus.toLowerCase()}`);
+    fetchData();
+  };
+
+  // Admin can delete work logs
+  const handleDelete = async (logId: string) => {
+    // Delete images first
+    await supabase.from("work_log_images").delete().eq("work_log_id", logId);
+    const { error } = await supabase.from("work_logs").delete().eq("id", logId);
+    if (error) { toast.error("Failed to delete work log"); return; }
+    toast.success("Work log deleted");
     fetchData();
   };
 
@@ -127,10 +153,15 @@ export default function WorkLogsPage() {
     setCurrentIdx(startIdx);
   };
 
+  // All roles can add work logs and upload images
+  const canAddWorkLog = true;
+  // Admin and Manager can approve/reject
+  const canApprove = role === "admin" || role === "manager";
+
   return (
     <div className="space-y-6">
       <PageHeader title="Work Logs" description="Daily work progress entries">
-        {canEdit && (
+        {canAddWorkLog && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Work Log</Button>
@@ -164,7 +195,6 @@ export default function WorkLogsPage() {
         )}
       </PageHeader>
 
-      {/* Hidden file input for image uploads */}
       <input
         ref={fileInputRef}
         type="file"
@@ -199,8 +229,8 @@ export default function WorkLogsPage() {
                       )}
                     </div>
                   </div>
-                  {canEdit && (
                   <div className="flex items-center gap-1 flex-shrink-0">
+                    {/* All roles can upload images */}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -211,7 +241,8 @@ export default function WorkLogsPage() {
                     >
                       <Upload className="w-4 h-4" />
                     </Button>
-                    {log.status === "Pending" && (
+                    {/* Admin + Manager can approve/reject */}
+                    {canApprove && log.status === "Pending" && (
                       <>
                         <Button
                           variant="ghost"
@@ -233,8 +264,19 @@ export default function WorkLogsPage() {
                         </Button>
                       </>
                     )}
+                    {/* Admin can delete */}
+                    {canAdmin && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                        title="Delete"
+                        onClick={() => handleDelete(log.id)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
                   </div>
-                  )}
                 </div>
 
                 {log.images.length > 0 && (

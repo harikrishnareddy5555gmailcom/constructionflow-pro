@@ -8,11 +8,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Users, Shield, UserPlus } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Plus, Users, Shield, UserPlus, FolderKanban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-type AppRole = "admin" | "manager" | "viewer";
+type AppRole = "admin" | "manager" | "supervisor";
 
 interface UserWithRole {
   id: string;
@@ -26,13 +27,13 @@ interface UserWithRole {
 const roleLabels: Record<AppRole, string> = {
   admin: "Admin",
   manager: "Manager",
-  viewer: "Viewer",
+  supervisor: "Supervisor",
 };
 
 const roleBadgeColors: Record<AppRole, string> = {
   admin: "bg-destructive/10 text-destructive border-destructive/20",
   manager: "bg-primary/10 text-primary border-primary/20",
-  viewer: "bg-muted text-muted-foreground",
+  supervisor: "bg-accent/50 text-accent-foreground",
 };
 
 export default function UsersPage() {
@@ -46,20 +47,24 @@ export default function UsersPage() {
   const [newPassword, setNewPassword] = useState("");
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
-  const [newRole, setNewRole] = useState<AppRole>("viewer");
+  const [newRole, setNewRole] = useState<AppRole>("supervisor");
 
   const [editOpen, setEditOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserWithRole | null>(null);
-  const [editRole, setEditRole] = useState<AppRole>("viewer");
+  const [editRole, setEditRole] = useState<AppRole>("supervisor");
+
+  // Project access management
+  const [accessOpen, setAccessOpen] = useState(false);
+  const [accessUser, setAccessUser] = useState<UserWithRole | null>(null);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [userProjectAccess, setUserProjectAccess] = useState<string[]>([]);
 
   const fetchData = async () => {
     setLoading(true);
     
-    // Get current user
     const { data: { user } } = await supabase.auth.getUser();
     setCurrentUserId(user?.id || null);
     
-    // Check if current user is admin
     if (user) {
       const { data: roleData } = await supabase
         .from("user_roles")
@@ -69,11 +74,13 @@ export default function UsersPage() {
       setIsAdmin(roleData?.role === "admin");
     }
 
-    // Fetch all users with their roles
-    const [{ data: profiles }, { data: roles }] = await Promise.all([
+    const [{ data: profiles }, { data: roles }, { data: proj }] = await Promise.all([
       supabase.from("profiles").select("*").order("created_at"),
       supabase.from("user_roles").select("*"),
+      supabase.from("projects").select("id, name").order("name"),
     ]);
+
+    setProjects(proj || []);
 
     const roleMap = (roles || []).reduce<Record<string, AppRole>>((acc, r) => {
       acc[r.user_id] = r.role as AppRole;
@@ -85,7 +92,7 @@ export default function UsersPage() {
       full_name: p.full_name,
       email: p.email,
       phone: p.phone,
-      role: roleMap[p.id] || "viewer",
+      role: roleMap[p.id] || "supervisor",
       created_at: p.created_at,
     }));
 
@@ -101,7 +108,6 @@ export default function UsersPage() {
       return;
     }
 
-    // Sign up new user
     const { data, error } = await supabase.auth.signUp({
       email: newEmail,
       password: newPassword,
@@ -116,13 +122,10 @@ export default function UsersPage() {
     }
 
     if (data.user) {
-      // Update phone if provided
       if (newPhone) {
         await supabase.from("profiles").update({ phone: newPhone }).eq("id", data.user.id);
       }
-
-      // Update role if not viewer (default)
-      if (newRole !== "viewer") {
+      if (newRole !== "supervisor") {
         await supabase.from("user_roles").update({ role: newRole }).eq("user_id", data.user.id);
       }
     }
@@ -130,7 +133,7 @@ export default function UsersPage() {
     toast.success("User created successfully (confirmation email sent)");
     setAddOpen(false);
     setNewEmail(""); setNewPassword(""); setNewName(""); setNewPhone("");
-    setNewRole("viewer");
+    setNewRole("supervisor");
     fetchData();
   };
 
@@ -159,16 +162,49 @@ export default function UsersPage() {
     setEditOpen(true);
   };
 
+  const openAccessDialog = async (user: UserWithRole) => {
+    setAccessUser(user);
+    // Fetch current access
+    const { data } = await supabase
+      .from("project_access")
+      .select("project_id")
+      .eq("user_id", user.id);
+    setUserProjectAccess((data || []).map(d => d.project_id));
+    setAccessOpen(true);
+  };
+
+  const toggleProjectAccess = async (projectId: string) => {
+    if (!accessUser) return;
+    const hasAccess = userProjectAccess.includes(projectId);
+    
+    if (hasAccess) {
+      await supabase
+        .from("project_access")
+        .delete()
+        .eq("user_id", accessUser.id)
+        .eq("project_id", projectId);
+      setUserProjectAccess(prev => prev.filter(id => id !== projectId));
+      toast.success("Access removed");
+    } else {
+      const { data: { user } } = await supabase.auth.getUser();
+      await supabase
+        .from("project_access")
+        .insert({ user_id: accessUser.id, project_id: projectId, granted_by: user?.id });
+      setUserProjectAccess(prev => [...prev, projectId]);
+      toast.success("Access granted");
+    }
+  };
+
   const userStats = {
     total: users.length,
     admins: users.filter((u) => u.role === "admin").length,
     managers: users.filter((u) => u.role === "manager").length,
-    viewers: users.filter((u) => u.role === "viewer").length,
+    supervisors: users.filter((u) => u.role === "supervisor").length,
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Users" description="Manage system users and roles">
+      <PageHeader title="Users" description="Manage users, roles, and project access">
         {isAdmin && (
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <DialogTrigger asChild>
@@ -198,9 +234,9 @@ export default function UsersPage() {
                   <Select value={newRole} onValueChange={(v) => setNewRole(v as AppRole)}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="admin">Admin – Full access</SelectItem>
-                      <SelectItem value="manager">Manager – Can edit data</SelectItem>
-                      <SelectItem value="viewer">Viewer – Read only</SelectItem>
+                      <SelectItem value="admin">Admin – Full access to everything</SelectItem>
+                      <SelectItem value="manager">Manager – View assigned projects, approve work logs</SelectItem>
+                      <SelectItem value="supervisor">Supervisor – Update work progress on site</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -237,8 +273,8 @@ export default function UsersPage() {
         <Card>
           <CardContent className="p-4 text-center">
             <Users className="w-5 h-5 mx-auto text-muted-foreground mb-1" />
-            <p className="text-2xl font-bold">{userStats.viewers}</p>
-            <p className="text-xs text-muted-foreground">Viewers</p>
+            <p className="text-2xl font-bold">{userStats.supervisors}</p>
+            <p className="text-xs text-muted-foreground">Supervisors</p>
           </CardContent>
         </Card>
       </div>
@@ -250,9 +286,6 @@ export default function UsersPage() {
           <CardContent className="p-8 text-center">
             <Users className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
             <h3 className="font-semibold text-sm mb-2">No Users Yet</h3>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              Sign up with authentication to create the first user.
-            </p>
           </CardContent>
         </Card>
       ) : (
@@ -276,9 +309,16 @@ export default function UsersPage() {
               label: "",
               render: (item: UserWithRole) =>
                 isAdmin && item.id !== currentUserId ? (
-                  <Button variant="ghost" size="sm" onClick={() => openEditRole(item)}>
-                    Change Role
-                  </Button>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => openEditRole(item)}>
+                      Change Role
+                    </Button>
+                    {(item.role === "manager" || item.role === "supervisor") && (
+                      <Button variant="outline" size="sm" onClick={() => openAccessDialog(item)}>
+                        <FolderKanban className="w-3 h-3 mr-1" /> Projects
+                      </Button>
+                    )}
+                  </div>
                 ) : item.id === currentUserId ? (
                   <span className="text-xs text-muted-foreground">You</span>
                 ) : null,
@@ -300,13 +340,48 @@ export default function UsersPage() {
               <Select value={editRole} onValueChange={(v) => setEditRole(v as AppRole)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="admin">Admin – Full access</SelectItem>
-                  <SelectItem value="manager">Manager – Can edit data</SelectItem>
-                  <SelectItem value="viewer">Viewer – Read only</SelectItem>
+                  <SelectItem value="admin">Admin – Full access to everything</SelectItem>
+                  <SelectItem value="manager">Manager – View assigned projects, approve work logs</SelectItem>
+                  <SelectItem value="supervisor">Supervisor – Update work progress on site</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <Button className="w-full" onClick={handleUpdateRole}>Update Role</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Project Access Dialog */}
+      <Dialog open={accessOpen} onOpenChange={setAccessOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Project Access for {accessUser?.full_name}
+              <Badge variant="outline" className={`ml-2 text-[11px] ${roleBadgeColors[accessUser?.role || "supervisor"]}`}>
+                {roleLabels[accessUser?.role || "supervisor"]}
+              </Badge>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-4 max-h-[60vh] overflow-y-auto">
+            <p className="text-xs text-muted-foreground mb-3">
+              Select which projects this user can access. {accessUser?.role === "manager" ? "Managers can view project details and approve work logs." : "Supervisors can add work logs and upload images."}
+            </p>
+            {projects.map(project => (
+              <div
+                key={project.id}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 cursor-pointer"
+                onClick={() => toggleProjectAccess(project.id)}
+              >
+                <Checkbox
+                  checked={userProjectAccess.includes(project.id)}
+                  onCheckedChange={() => toggleProjectAccess(project.id)}
+                />
+                <span className="text-sm">{project.name}</span>
+              </div>
+            ))}
+            {projects.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">No projects created yet.</p>
+            )}
           </div>
         </DialogContent>
       </Dialog>
