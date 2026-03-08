@@ -198,11 +198,11 @@ export default function ProjectDetailPage() {
 
       {/* Financial Summary – from Ledger */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Revenue (Ledger)" value={fmt(ledgerSummary.revenue)} icon={Receipt} variant="accent" />
-        <StatCard title="Expenses (Ledger)" value={fmt(ledgerSummary.expenses)} icon={Receipt} variant="warning" />
-        <StatCard title="Payments In (Ledger)" value={fmt(ledgerSummary.paymentsReceived)} icon={CreditCard} variant="success" />
+        <StatCard title="Total Invested" value={fmt(totalInvested)} icon={Receipt} variant="warning" subtitle={`Exp: ${fmt(ledgerSummary.expenses)} + Vendor: ${fmt(ledgerSummary.vendorPayments)}`} />
+        <StatCard title="Total Received" value={fmt(totalReceived)} icon={CreditCard} variant="success" subtitle={`Payments: ${fmt(ledgerSummary.clientPayments)}`} />
+        <StatCard title="Total Billed" value={fmt(ledgerSummary.totalBilled)} icon={Landmark} variant="accent" subtitle={`Retention held: ${fmt(ledgerSummary.retentionHeld - ledgerSummary.retentionReleased)}`} />
         <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid + totalRentalAdvance)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
-        <StatCard title="Profit (Ledger)" value={fmt(projectProfit)} icon={TrendingUp} variant="primary" />
+        <StatCard title={projectProfit >= 0 ? "Profit" : "Loss"} value={fmt(Math.abs(projectProfit))} icon={TrendingUp} variant={projectProfit >= 0 ? "success" : "warning"} />
       </div>
 
       {/* Tabs */}
