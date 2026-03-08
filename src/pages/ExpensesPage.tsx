@@ -72,6 +72,7 @@ export default function ExpensesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Expenses" description="Track all project expenses">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Expense</Button>
