@@ -35,7 +35,7 @@ export default function ProfitSharingPage() {
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("profit_shares").select("*"),
-      supabase.from("ledger_entries").select("project_id, transaction_type, amount"),
+      supabase.from("ledger_entries").select("project_id, transaction_type, debit_account, amount"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
