@@ -16,6 +16,7 @@ const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDi
 const categories = ["Material", "Labour", "Vehicle", "Equipment", "Fuel", "Food", "Office", "Other"];
 
 export default function ExpensesPage() {
+  const { canEdit } = useAuth();
   const [expenses, setExpenses] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
