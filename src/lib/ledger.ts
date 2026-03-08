@@ -1,0 +1,209 @@
+import { supabase } from "@/integrations/supabase/client";
+
+export type TransactionType =
+  | "Expense"
+  | "Borrowing"
+  | "Borrowing Interest"
+  | "Borrowing Repayment"
+  | "Credit Card Withdrawal"
+  | "Vendor Payment"
+  | "Client Bill"
+  | "Client Payment"
+  | "Retention Deduction"
+  | "Retention Release"
+  | "Profit Distribution";
+
+export interface LedgerEntry {
+  date: string;
+  project_id?: string | null;
+  transaction_type: TransactionType;
+  reference_module: string;
+  reference_id?: string;
+  debit_account: string;
+  credit_account: string;
+  amount: number;
+  description?: string;
+}
+
+/** Insert one or more ledger entries atomically */
+export async function postLedger(entries: LedgerEntry[]) {
+  if (entries.length === 0) return;
+  const { error } = await supabase.from("ledger_entries").insert(entries);
+  if (error) console.error("Ledger post failed:", error);
+  return error;
+}
+
+/** Delete all ledger entries for a given reference */
+export async function deleteLedgerByRef(module: string, refId: string) {
+  const { error } = await supabase
+    .from("ledger_entries")
+    .delete()
+    .eq("reference_module", module)
+    .eq("reference_id", refId);
+  if (error) console.error("Ledger delete failed:", error);
+}
+
+// ─── Module-specific ledger helpers ──────────────────────────────
+
+export function expenseLedger(expense: { id: string; date: string; project_id?: string | null; amount: number; description?: string | null }): LedgerEntry[] {
+  return [{
+    date: expense.date,
+    project_id: expense.project_id,
+    transaction_type: "Expense",
+    reference_module: "expenses",
+    reference_id: expense.id,
+    debit_account: "Expense Account",
+    credit_account: "Cash Account",
+    amount: expense.amount,
+    description: expense.description || "Expense",
+  }];
+}
+
+export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_amount: number; processing_fee?: number | null; bank_charges?: number | null; penalty_charges?: number | null; type: string; lender: string }): LedgerEntry[] {
+  const entries: LedgerEntry[] = [];
+  const isCreditCard = b.type === "credit-card";
+  const liabilityAccount = isCreditCard ? "Credit Card Liability" : "Borrowing Liability";
+
+  // Main borrowing
+  entries.push({
+    date: b.borrow_date,
+    transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
+    reference_module: "borrowings",
+    reference_id: b.id,
+    debit_account: "Cash Account",
+    credit_account: liabilityAccount,
+    amount: b.borrowed_amount,
+    description: `${isCreditCard ? "Credit card withdrawal" : "Loan"} from ${b.lender}`,
+  });
+
+  // Processing fee
+  if ((b.processing_fee || 0) > 0) {
+    entries.push({
+      date: b.borrow_date,
+      transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
+      reference_module: "borrowings",
+      reference_id: b.id,
+      debit_account: "Processing Charge Expense",
+      credit_account: liabilityAccount,
+      amount: b.processing_fee!,
+      description: `Processing fee – ${b.lender}`,
+    });
+  }
+
+  // Bank charges
+  if ((b.bank_charges || 0) > 0) {
+    entries.push({
+      date: b.borrow_date,
+      transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
+      reference_module: "borrowings",
+      reference_id: b.id,
+      debit_account: "Bank Charges Expense",
+      credit_account: liabilityAccount,
+      amount: b.bank_charges!,
+      description: `Bank charges – ${b.lender}`,
+    });
+  }
+
+  // Penalty
+  if ((b.penalty_charges || 0) > 0) {
+    entries.push({
+      date: b.borrow_date,
+      transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
+      reference_module: "borrowings",
+      reference_id: b.id,
+      debit_account: "Penalty Expense",
+      credit_account: liabilityAccount,
+      amount: b.penalty_charges!,
+      description: `Penalty – ${b.lender}`,
+    });
+  }
+
+  return entries;
+}
+
+export function repaymentLedger(r: { id: string; date: string; amount: number; note?: string | null }, borrowingType: string): LedgerEntry[] {
+  const liabilityAccount = borrowingType === "credit-card" ? "Credit Card Liability" : "Borrowing Liability";
+  return [{
+    date: r.date,
+    transaction_type: "Borrowing Repayment",
+    reference_module: "repayments",
+    reference_id: r.id,
+    debit_account: liabilityAccount,
+    credit_account: "Cash Account",
+    amount: r.amount,
+    description: r.note || "Repayment",
+  }];
+}
+
+export function clientBillLedger(bill: { id: string; date: string; project_id?: string | null; amount: number; retention_amount: number; payable_amount: number; bill_number: string }): LedgerEntry[] {
+  const entries: LedgerEntry[] = [];
+  // Revenue entry
+  entries.push({
+    date: bill.date,
+    project_id: bill.project_id,
+    transaction_type: "Client Bill",
+    reference_module: "bills",
+    reference_id: bill.id,
+    debit_account: "Accounts Receivable",
+    credit_account: "Project Revenue",
+    amount: bill.payable_amount,
+    description: `Bill ${bill.bill_number} – receivable`,
+  });
+  // Retention entry
+  if (bill.retention_amount > 0) {
+    entries.push({
+      date: bill.date,
+      project_id: bill.project_id,
+      transaction_type: "Retention Deduction",
+      reference_module: "bills",
+      reference_id: bill.id,
+      debit_account: "Retention Receivable",
+      credit_account: "Project Revenue",
+      amount: bill.retention_amount,
+      description: `Bill ${bill.bill_number} – retention held`,
+    });
+  }
+  return entries;
+}
+
+export function clientPaymentLedger(p: { id: string; date: string; project_id?: string | null; amount: number; bill_number?: string | null }): LedgerEntry[] {
+  return [{
+    date: p.date || new Date().toISOString().split("T")[0],
+    project_id: p.project_id,
+    transaction_type: "Client Payment",
+    reference_module: "payments",
+    reference_id: p.id,
+    debit_account: "Cash Account",
+    credit_account: "Accounts Receivable",
+    amount: p.amount,
+    description: `Payment received${p.bill_number ? ` for ${p.bill_number}` : ""}`,
+  }];
+}
+
+export function vendorPaymentLedger(v: { id: string; date: string; project_id?: string | null; amount: number; vendor_name: string }): LedgerEntry[] {
+  return [{
+    date: v.date,
+    project_id: v.project_id,
+    transaction_type: "Vendor Payment",
+    reference_module: "vendor_payments",
+    reference_id: v.id,
+    debit_account: "Vendor Payable",
+    credit_account: "Cash Account",
+    amount: v.amount,
+    description: `Payment to ${v.vendor_name}`,
+  }];
+}
+
+export function retentionReleaseLedger(r: { id: string; date: string; project_id?: string | null; amount: number }): LedgerEntry[] {
+  return [{
+    date: r.date,
+    project_id: r.project_id,
+    transaction_type: "Retention Release",
+    reference_module: "retention_release",
+    reference_id: r.id,
+    debit_account: "Cash Account",
+    credit_account: "Retention Receivable",
+    amount: r.amount,
+    description: "Retention released",
+  }];
+}

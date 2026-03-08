@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { postLedger, clientBillLedger, deleteLedgerByRef } from "@/lib/ledger";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
@@ -50,7 +51,7 @@ export default function BillingPage() {
     const retentionAmount = Math.round(amount * retPercent / 100);
     const payableAmount = amount - retentionAmount;
 
-    const { error } = await supabase.from("bills").insert({
+    const { data, error } = await supabase.from("bills").insert({
       bill_number: bBillNo,
       project_id: bProjectId || null,
       date: bDate,
@@ -59,8 +60,20 @@ export default function BillingPage() {
       retention_amount: retentionAmount,
       payable_amount: payableAmount,
       status: bStatus,
-    });
-    if (error) { toast.error("Failed to add bill"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to add bill"); return; }
+
+    // Post ledger entries (revenue + retention)
+    await postLedger(clientBillLedger({
+      id: data.id,
+      date: data.date,
+      project_id: data.project_id,
+      amount: data.amount,
+      retention_amount: data.retention_amount ?? 0,
+      payable_amount: data.payable_amount ?? 0,
+      bill_number: data.bill_number,
+    }));
+
     toast.success("Bill created");
     setAddOpen(false);
     setBBillNo(""); setBAmount(""); setBProjectId("");
