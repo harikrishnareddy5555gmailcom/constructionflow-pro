@@ -93,6 +93,7 @@ export default function BillingPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Client Billing" description="Manage client bills and invoices">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> New Bill</Button>
