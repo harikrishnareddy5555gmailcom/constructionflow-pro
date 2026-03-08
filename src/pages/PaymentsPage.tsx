@@ -6,16 +6,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Pencil, CheckCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { postLedger, clientPaymentLedger } from "@/lib/ledger";
+import { postLedger, clientPaymentLedger, deleteLedgerByRef } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function PaymentsPage() {
-  const { canEdit } = useAuth();
+  const { canAdmin, canEdit } = useAuth();
   const [payments, setPayments] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,6 +26,12 @@ export default function PaymentsPage() {
   const [pAmount, setPAmount] = useState("");
   const [pDate, setPDate] = useState(new Date().toISOString().split("T")[0]);
   const [pStatus, setPStatus] = useState("Received");
+
+  // Edit dialog
+  const [editPayment, setEditPayment] = useState<any | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editNote, setEditNote] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
@@ -54,7 +61,6 @@ export default function PaymentsPage() {
     }).select().single();
     if (error || !data) { toast.error("Failed to record payment"); return; }
 
-    // Post ledger entry for received payments
     if (pStatus === "Received") {
       await postLedger(clientPaymentLedger({
         id: data.id,
@@ -71,9 +77,42 @@ export default function PaymentsPage() {
     fetchData();
   };
 
+  const openEdit = (payment: any) => {
+    setEditPayment(payment);
+    setEditAmount(String(payment.amount));
+    setEditDate(payment.date || new Date().toISOString().split("T")[0]);
+    setEditNote("");
+  };
+
+  const handleApprove = async () => {
+    if (!editPayment) return;
+    const actualAmount = Number(editAmount);
+    if (!actualAmount || actualAmount <= 0) { toast.error("Enter actual received amount"); return; }
+
+    // Update payment with actual received amount and mark as Received
+    const { error } = await supabase.from("payments")
+      .update({ amount: actualAmount, date: editDate, status: "Received" })
+      .eq("id", editPayment.id);
+    if (error) { toast.error("Failed to update"); return; }
+
+    // Delete old ledger entries if any, then post new
+    await deleteLedgerByRef("payments", editPayment.id);
+    await postLedger(clientPaymentLedger({
+      id: editPayment.id,
+      date: editDate,
+      project_id: editPayment.project_id,
+      amount: actualAmount,
+      bill_number: editPayment.bill_number,
+    }));
+
+    toast.success(`Payment approved — ${fmt(actualAmount)} received`);
+    setEditPayment(null);
+    fetchData();
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Payments" description="Track client payments received">
+      <PageHeader title="Payments" description="Track client payments received — approve pending payments from billing">
         {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
@@ -123,11 +162,66 @@ export default function PaymentsPage() {
             { key: "projectName", label: "Project" },
             { key: "amountDisplay", label: "Amount" },
             { key: "date", label: "Date" },
-            { key: "status", label: "Status", render: (item: any) => <StatusBadge status={item.status === "Received" ? "Approved" : "Pending"} /> },
+            { key: "status", label: "Status", render: (item: any) => (
+              <div className="flex items-center gap-2">
+                <StatusBadge status={item.status === "Received" ? "Approved" : "Pending"} />
+                {item.status === "Pending" && (
+                  <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/20 animate-pulse">
+                    Awaiting Approval
+                  </Badge>
+                )}
+              </div>
+            )},
+            ...(canAdmin ? [{
+              key: "actions" as const, label: "Action", render: (item: any) => (
+                item.status === "Pending" ? (
+                  <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => openEdit(item)}>
+                    <Pencil className="w-3 h-3 mr-1" /> Edit & Approve
+                  </Button>
+                ) : (
+                  <span className="text-xs text-muted-foreground flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3 text-success" /> Approved
+                  </span>
+                )
+              )
+            }] : []),
           ]}
           data={payments}
         />
       )}
+
+      {/* Edit & Approve Dialog */}
+      <Dialog open={!!editPayment} onOpenChange={(o) => { if (!o) setEditPayment(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit & Approve Payment</DialogTitle></DialogHeader>
+          {editPayment && (
+            <div className="space-y-4 py-4">
+              <div className="p-3 rounded-lg bg-muted/50 space-y-1 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Bill #</span><span className="font-medium">{editPayment.bill_number || "—"}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Project</span><span className="font-medium">{editPayment.projectName}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Expected Amount</span><span className="font-medium">{fmt(editPayment.amount)}</span></div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Actual Amount Received (₹)</Label>
+                <Input type="number" value={editAmount} onChange={e => setEditAmount(e.target.value)} className="text-lg font-semibold" />
+                {Number(editAmount) !== editPayment.amount && Number(editAmount) > 0 && (
+                  <p className="text-xs text-warning">
+                    Difference: {fmt(Math.abs(Number(editAmount) - editPayment.amount))}
+                    {Number(editAmount) < editPayment.amount ? " less" : " more"} than expected
+                  </p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label>Received Date</Label>
+                <Input type="date" value={editDate} onChange={e => setEditDate(e.target.value)} />
+              </div>
+              <Button className="w-full" onClick={handleApprove}>
+                <CheckCircle className="w-4 h-4 mr-1" /> Approve Payment — {fmt(Number(editAmount) || 0)}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

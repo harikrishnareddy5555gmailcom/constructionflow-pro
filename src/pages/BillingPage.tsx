@@ -105,7 +105,30 @@ export default function BillingPage() {
     const newStatus = currentStatus === "Paid" ? "Pending" : "Paid";
     const { error } = await supabase.from("bills").update({ status: newStatus }).eq("id", billId);
     if (error) { toast.error("Failed to update"); return; }
-    toast.success(`Bill marked as ${newStatus}`);
+
+    // When bill is marked as Paid → auto-create a payment entry with payable_amount as "Pending" for admin to review
+    if (newStatus === "Paid") {
+      const bill = bills.find(b => b.id === billId);
+      if (bill) {
+        // Check if payment already exists for this bill
+        const { data: existing } = await supabase.from("payments")
+          .select("id").eq("bill_number", bill.bill_number).limit(1);
+        if (!existing || existing.length === 0) {
+          await supabase.from("payments").insert({
+            project_id: bill.project_id || null,
+            bill_number: bill.bill_number,
+            amount: bill.payable_amount ?? bill.amount,
+            date: new Date().toISOString().split("T")[0],
+            status: "Pending",
+          });
+          toast.success(`Bill marked as Paid — payment entry created for admin approval`);
+        } else {
+          toast.success(`Bill marked as Paid`);
+        }
+      }
+    } else {
+      toast.success(`Bill marked as ${newStatus}`);
+    }
     fetchData();
   };
 
