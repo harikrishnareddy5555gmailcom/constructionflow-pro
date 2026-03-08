@@ -13,6 +13,7 @@ import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight, Check, X
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
+import { useAuth } from "@/components/AuthProvider";
 
 type WorkLog = Tables<"work_logs"> & {
   images: Tables<"work_log_images">[];
