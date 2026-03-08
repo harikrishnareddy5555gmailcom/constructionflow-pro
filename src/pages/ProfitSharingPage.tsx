@@ -35,47 +35,52 @@ export default function ProfitSharingPage() {
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("profit_shares").select("*"),
-      supabase.from("ledger_entries").select("project_id, transaction_type, amount"),
+      supabase.from("ledger_entries").select("project_id, transaction_type, debit_account, amount"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
 
-    // Calculate profit per project from ledger
-    const revenueByProject: Record<string, number> = {};
-    const expenseByProject: Record<string, number> = {};
-    const vendorByProject: Record<string, number> = {};
-    const interestByProject: Record<string, number> = {};
+    // Calculate profit per project: Received - Invested
+    const investedByProject: Record<string, number> = {};
+    const receivedByProject: Record<string, number> = {};
 
     (ledger || []).forEach(e => {
       const pid = e.project_id || "";
       const amt = e.amount || 0;
       switch (e.transaction_type) {
-        case "Client Bill":
-        case "Retention Deduction":
-          revenueByProject[pid] = (revenueByProject[pid] || 0) + amt; break;
+        // INVESTED (money going out)
         case "Expense":
-          expenseByProject[pid] = (expenseByProject[pid] || 0) + amt; break;
         case "Vendor Payment":
-          vendorByProject[pid] = (vendorByProject[pid] || 0) + amt; break;
+          investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
+        case "Borrowing":
+        case "Credit Card Withdrawal":
+          if (e.debit_account !== "Cash Account") // charges only
+            investedByProject[pid] = (investedByProject[pid] || 0) + amt;
+          break;
         case "Borrowing Interest":
-          interestByProject[pid] = (interestByProject[pid] || 0) + amt; break;
+          investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
+        // RECEIVED (money coming in from clients)
+        case "Client Payment":
+          receivedByProject[pid] = (receivedByProject[pid] || 0) + amt; break;
+        case "Retention Release":
+          receivedByProject[pid] = (receivedByProject[pid] || 0) + amt; break;
       }
     });
 
     const enriched = (sh || []).map(s => {
       const project = (proj || []).find(pr => pr.id === s.project_id);
       const partner = (p || []).find(pa => pa.id === s.partner_id);
-      const revenue = revenueByProject[s.project_id] || 0;
-      const expenses = expenseByProject[s.project_id] || 0;
-      const vendors = vendorByProject[s.project_id] || 0;
-      const interest = interestByProject[s.project_id] || 0;
-      const profit = revenue - expenses - vendors - interest;
+      const invested = investedByProject[s.project_id] || 0;
+      const received = receivedByProject[s.project_id] || 0;
+      const profit = received - invested;
       const shareAmount = Math.round(profit * (s.share_percent / 100));
       return {
         ...s,
         projectName: project?.name || "—",
         partnerName: partner?.name || "—",
         shareDisplay: `${s.share_percent}%`,
+        investedDisplay: fmt(invested),
+        receivedDisplay: fmt(received),
         profitDisplay: fmt(shareAmount),
         projectProfit: fmt(profit),
       };
@@ -192,6 +197,8 @@ export default function ProfitSharingPage() {
             { key: "projectName", label: "Project" },
             { key: "partnerName", label: "Partner" },
             { key: "shareDisplay", label: "Share %" },
+            { key: "investedDisplay", label: "Invested" },
+            { key: "receivedDisplay", label: "Received" },
             { key: "projectProfit", label: "Project Profit" },
             { key: "profitDisplay", label: "Partner's Share" },
           ]}
