@@ -106,6 +106,7 @@ export type Database = {
           notes: string | null
           penalty_charges: number | null
           processing_fee: number | null
+          project_id: string | null
           status: string | null
           type: string
           updated_at: string
@@ -121,6 +122,7 @@ export type Database = {
           notes?: string | null
           penalty_charges?: number | null
           processing_fee?: number | null
+          project_id?: string | null
           status?: string | null
           type: string
           updated_at?: string
@@ -136,11 +138,20 @@ export type Database = {
           notes?: string | null
           penalty_charges?: number | null
           processing_fee?: number | null
+          project_id?: string | null
           status?: string | null
           type?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "borrowings_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       equipment_rentals: {
         Row: {
@@ -229,6 +240,105 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "expenses_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fund_allocations: {
+        Row: {
+          amount: number
+          borrowing_id: string
+          created_at: string
+          date: string
+          id: string
+          note: string | null
+          project_id: string
+        }
+        Insert: {
+          amount?: number
+          borrowing_id: string
+          created_at?: string
+          date: string
+          id?: string
+          note?: string | null
+          project_id: string
+        }
+        Update: {
+          amount?: number
+          borrowing_id?: string
+          created_at?: string
+          date?: string
+          id?: string
+          note?: string | null
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fund_allocations_borrowing_id_fkey"
+            columns: ["borrowing_id"]
+            isOneToOne: false
+            referencedRelation: "borrowings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fund_allocations_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      interest_entries: {
+        Row: {
+          amount: number
+          borrowing_id: string
+          created_at: string
+          id: string
+          note: string | null
+          period_end: string
+          period_start: string
+          principal_used: number
+          project_id: string | null
+          rate_used: number
+        }
+        Insert: {
+          amount?: number
+          borrowing_id: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          period_end: string
+          period_start: string
+          principal_used?: number
+          project_id?: string | null
+          rate_used?: number
+        }
+        Update: {
+          amount?: number
+          borrowing_id?: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          period_end?: string
+          period_start?: string
+          principal_used?: number
+          project_id?: string | null
+          rate_used?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interest_entries_borrowing_id_fkey"
+            columns: ["borrowing_id"]
+            isOneToOne: false
+            referencedRelation: "borrowings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interest_entries_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
