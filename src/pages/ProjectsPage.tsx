@@ -75,6 +75,7 @@ export default function ProjectsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Projects" description="Manage all construction projects">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> New Project</Button>
