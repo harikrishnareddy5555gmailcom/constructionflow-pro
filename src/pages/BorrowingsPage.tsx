@@ -775,6 +775,9 @@ export default function BorrowingsPage() {
                   </div>
                 )}
 
+                {/* Reminders Section */}
+                <ReminderSection borrowingId={selectedBorrowing.id} canAdmin={canAdmin} />
+
                 {/* Action forms */}
                 {showAllocForm ? (
                   <div className="space-y-3 p-4 rounded-xl border border-primary/20 bg-primary/5">

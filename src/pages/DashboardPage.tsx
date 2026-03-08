@@ -2,21 +2,23 @@ import { useEffect, useState } from "react";
 import { StatCard } from "@/components/StatCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { DataTable, StatusBadge } from "@/components/DataTable";
 import { Separator } from "@/components/ui/separator";
 import {
   FolderKanban, Receipt, Landmark, CreditCard,
   TrendingUp, TrendingDown, AlertCircle, Wallet,
   ArrowDownRight, ArrowUpRight, IndianRupee, PiggyBank,
-  Calculator, Banknote, Send, ArrowRight
+  Calculator, Banknote, Send, ArrowRight, Bell,
+  CalendarClock, AlertTriangle
 } from "lucide-react";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend,
-  Sankey, Layer
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
+import { cn } from "@/lib/utils";
 
 const projectStatusColors: Record<string, string> = {
   "In Progress": "hsl(200, 80%, 45%)",
@@ -27,11 +29,34 @@ const projectStatusColors: Record<string, string> = {
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
+function getDueStatus(dueDay: number): { label: string; daysLeft: number; variant: "destructive" | "warning" | "default" | "success" } {
+  const today = new Date();
+  const currentDay = today.getDate();
+  const currentMonth = today.getMonth();
+  const currentYear = today.getFullYear();
+  let nextDueDate: Date;
+  if (currentDay <= dueDay) {
+    nextDueDate = new Date(currentYear, currentMonth, dueDay);
+  } else {
+    nextDueDate = new Date(currentYear, currentMonth + 1, dueDay);
+  }
+  const diffMs = nextDueDate.getTime() - today.getTime();
+  const daysLeft = Math.ceil(diffMs / 86400000);
+  if (daysLeft <= 0) return { label: "Due Today!", daysLeft: 0, variant: "destructive" };
+  if (daysLeft <= 3) return { label: `Due in ${daysLeft}d`, daysLeft, variant: "destructive" };
+  if (daysLeft <= 7) return { label: `Due in ${daysLeft}d`, daysLeft, variant: "warning" };
+  return { label: `Due in ${daysLeft}d`, daysLeft, variant: "default" };
+}
+
+const typeLabel: Record<string, string> = { emi: "EMI", repayment: "Repayment", credit_card_due: "CC Due" };
+const typeIcon: Record<string, React.ElementType> = { emi: Banknote, repayment: CalendarClock, credit_card_due: CreditCard };
+
 export default function DashboardPage() {
   const [projects, setProjects] = useState<any[]>([]);
   const [statusData, setStatusData] = useState<{ name: string; value: number; color: string }[]>([]);
   const [borrowingDetails, setBorrowingDetails] = useState<any[]>([]);
   const [fundAllocations, setFundAllocations] = useState<any[]>([]);
+  const [reminders, setReminders] = useState<any[]>([]);
   const [totals, setTotals] = useState({
     expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
     clientPayments: 0, retentionReleased: 0,
@@ -43,13 +68,26 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
         supabase.from("fund_allocations").select("*"),
         supabase.from("interest_entries").select("*"),
+        supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
       ]);
+
+      // Enrich reminders with borrowing info
+      if (rems && rems.length > 0) {
+        const bMap = Object.fromEntries((borr || []).map((b: any) => [b.id, b]));
+        setReminders(rems.map(r => ({
+          ...r,
+          lender: bMap[r.borrowing_id]?.lender || "Unknown",
+          borrowing_type: bMap[r.borrowing_id]?.type || "loan",
+        })).sort((a, b) => getDueStatus(a.due_day).daysLeft - getDueStatus(b.due_day).daysLeft));
+      } else {
+        setReminders([]);
+      }
 
       const projMap = Object.fromEntries((proj || []).map(p => [p.id, p.name]));
       setProjects((proj || []).map(p => ({ ...p, contractDisplay: fmt(p.contract_value || 0) })));
@@ -63,17 +101,14 @@ export default function DashboardPage() {
         name, value, color: projectStatusColors[name] || "hsl(215, 10%, 45%)",
       })));
 
-      // Borrowing details with project names
       setBorrowingDetails((borr || []).map(b => ({
         ...b,
         projectName: b.project_id ? projMap[b.project_id] : "General",
         totalCharges: (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0),
       })));
 
-      // Fund allocations with project names
       setFundAllocations((allocs || []).map(a => ({ ...a, projectName: projMap[a.project_id] || "—" })));
 
-      // Calculate totals
       const t = {
         expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
         clientPayments: 0, retentionReleased: 0,
@@ -102,7 +137,6 @@ export default function DashboardPage() {
       });
       setTotals(t);
 
-      // Per-project finance summary
       const pf: Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }> = {};
       (proj || []).forEach(p => { pf[p.id] = { name: p.name, invested: 0, received: 0, allocated: 0, interest: 0 }; });
 
@@ -141,7 +175,6 @@ export default function DashboardPage() {
     { name: "Retention", invested: 0, received: totals.retentionReleased },
   ].filter(d => d.invested > 0 || d.received > 0);
 
-  // Project-wise P&L for chart
   const projectPLData = Object.entries(projectFinance)
     .filter(([_, d]) => d.invested > 0 || d.received > 0)
     .map(([pid, d]) => ({
@@ -160,7 +193,7 @@ export default function DashboardPage() {
         <CardContent className="p-4 sm:p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className={`p-3 rounded-xl ${profit >= 0 ? "bg-success/10" : "bg-destructive/10"}`}>
+              <div className={`p-3 rounded-xl shrink-0 ${profit >= 0 ? "bg-success/10" : "bg-destructive/10"}`}>
                 <PiggyBank className={`w-8 h-8 ${profit >= 0 ? "text-success" : "text-destructive"}`} />
               </div>
               <div>
@@ -177,14 +210,130 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* KPI CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-        <StatCard title="Projects" value={String(projects.length)} subtitle={`${statusData.find(s => s.name === "In Progress")?.value || 0} active`} icon={FolderKanban} variant="primary" />
-        <StatCard title="Cash In Hand" value={fmt(cashInHand)} subtitle="All inflows − outflows" icon={Wallet} variant="accent" />
-        <StatCard title="Receivable" value={fmt(receivableFromClients)} subtitle="Billed − Received" icon={CreditCard} variant="warning" />
-        <StatCard title="Outstanding Debt" value={fmt(outstandingDebt)} subtitle="Borrowed + Charges − Repaid" icon={AlertCircle} variant="warning" />
-        <StatCard title="Fund Allocated" value={fmt(totals.fundAllocated)} subtitle="Borrowed → Projects" icon={Send} variant="primary" />
+      {/* KPI CARDS - Fixed grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Projects</p>
+                <p className="text-xl font-bold mt-0.5">{projects.length}</p>
+                <p className="text-[10px] text-muted-foreground truncate">{statusData.find(s => s.name === "In Progress")?.value || 0} active</p>
+              </div>
+              <div className="p-2 rounded-lg bg-primary/10 shrink-0"><FolderKanban className="w-4 h-4 text-primary" /></div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-accent/5 border-accent/20">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Cash In Hand</p>
+                <p className="text-xl font-bold mt-0.5">{fmt(cashInHand)}</p>
+                <p className="text-[10px] text-muted-foreground truncate">Inflows − Outflows</p>
+              </div>
+              <div className="p-2 rounded-lg bg-accent/10 shrink-0"><Wallet className="w-4 h-4 text-accent" /></div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-warning/5 border-warning/20">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Receivable</p>
+                <p className="text-xl font-bold mt-0.5">{fmt(receivableFromClients)}</p>
+                <p className="text-[10px] text-muted-foreground truncate">Billed − Received</p>
+              </div>
+              <div className="p-2 rounded-lg bg-warning/10 shrink-0"><CreditCard className="w-4 h-4 text-warning" /></div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-warning/5 border-warning/20">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Outstanding Debt</p>
+                <p className="text-xl font-bold mt-0.5">{fmt(outstandingDebt)}</p>
+                <p className="text-[10px] text-muted-foreground truncate">Borrowed − Repaid</p>
+              </div>
+              <div className="p-2 rounded-lg bg-warning/10 shrink-0"><AlertCircle className="w-4 h-4 text-warning" /></div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Fund Allocated</p>
+                <p className="text-xl font-bold mt-0.5">{fmt(totals.fundAllocated)}</p>
+                <p className="text-[10px] text-muted-foreground truncate">Borrowed → Projects</p>
+              </div>
+              <div className="p-2 rounded-lg bg-primary/10 shrink-0"><Send className="w-4 h-4 text-primary" /></div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
+
+      {/* UPCOMING PAYMENT REMINDERS */}
+      {reminders.length > 0 && (
+        <Card className="border-warning/20">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Bell className="w-4 h-4 text-warning" /> Upcoming Payment Reminders
+              <Badge variant="outline" className="ml-auto text-xs">{reminders.length} active</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {reminders.slice(0, 6).map(r => {
+                const status = getDueStatus(r.due_day);
+                const Icon = typeIcon[r.reminder_type] || CalendarClock;
+                return (
+                  <div key={r.id} className={cn(
+                    "flex items-start gap-3 p-3 rounded-xl border transition-colors",
+                    status.variant === "destructive" ? "bg-destructive/5 border-destructive/20" :
+                    status.variant === "warning" ? "bg-warning/5 border-warning/20" :
+                    "bg-muted/50 border-border"
+                  )}>
+                    <div className={cn(
+                      "p-2 rounded-lg shrink-0",
+                      status.variant === "destructive" ? "bg-destructive/15 text-destructive" :
+                      status.variant === "warning" ? "bg-warning/15 text-warning" :
+                      "bg-primary/10 text-primary"
+                    )}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium truncate">{r.lender}</span>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 shrink-0">
+                          {typeLabel[r.reminder_type] || r.reminder_type}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Due on {r.due_day}{r.due_day === 1 ? "st" : r.due_day === 2 ? "nd" : r.due_day === 3 ? "rd" : "th"} every month
+                      </p>
+                      <div className="flex items-center justify-between mt-1.5">
+                        {r.emi_amount > 0 && <span className="text-sm font-semibold">{fmt(r.emi_amount)}</span>}
+                        <Badge
+                          variant={status.variant === "destructive" ? "destructive" : "outline"}
+                          className={cn(
+                            "text-[10px] ml-auto",
+                            status.variant === "warning" && "bg-warning/15 text-warning border-warning/30"
+                          )}
+                        >
+                          {status.variant === "destructive" && <AlertTriangle className="w-3 h-3 mr-1" />}
+                          {status.label}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* COMPLETE MONEY FLOW */}
       <Card>
@@ -198,20 +347,20 @@ export default function DashboardPage() {
             {/* Step 1: Money Sources */}
             <div className="space-y-2">
               <h4 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">1</span>
+                <span className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">1</span>
                 Money Sources (Where it came from)
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {borrowingDetails.map((b: any) => (
                   <div key={b.id} className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
-                    <div>
-                      <p className="text-sm font-medium">{b.lender}</p>
-                      <p className="text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{b.lender}</p>
+                      <p className="text-xs text-muted-foreground truncate">
                         {b.type === "credit-card" ? "Credit Card" : "Loan"} • {b.projectName}
                         {b.totalCharges > 0 && ` • Charges: ${fmt(b.totalCharges)}`}
                       </p>
                     </div>
-                    <span className="font-bold text-sm">{fmt(b.borrowed_amount)}</span>
+                    <span className="font-bold text-sm shrink-0 ml-2">{fmt(b.borrowed_amount)}</span>
                   </div>
                 ))}
                 {borrowingDetails.length === 0 && <p className="text-sm text-muted-foreground px-3">No borrowings yet</p>}
@@ -228,7 +377,7 @@ export default function DashboardPage() {
             {/* Step 2: Where allocated */}
             <div className="space-y-2">
               <h4 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">2</span>
+                <span className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">2</span>
                 Fund Allocation (Where money was sent)
               </h4>
               {fundAllocations.length > 0 ? (
@@ -241,8 +390,8 @@ export default function DashboardPage() {
                     });
                     return Object.entries(byProject).map(([pid, d]) => (
                       <div key={pid} className="flex justify-between items-center py-2 px-3 rounded-lg bg-primary/5">
-                        <span className="text-sm font-medium">{d.name}</span>
-                        <span className="font-bold text-primary text-sm">{fmt(d.amount)}</span>
+                        <span className="text-sm font-medium truncate">{d.name}</span>
+                        <span className="font-bold text-primary text-sm shrink-0 ml-2">{fmt(d.amount)}</span>
                       </div>
                     ));
                   })()}
@@ -252,7 +401,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground px-3">No fund allocations yet — money hasn't been tracked to projects</p>
+                <p className="text-sm text-muted-foreground px-3">No fund allocations yet</p>
               )}
             </div>
 
@@ -263,10 +412,10 @@ export default function DashboardPage() {
             {/* Step 3: How it was spent */}
             <div className="space-y-2">
               <h4 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-destructive/10 flex items-center justify-center text-xs font-bold text-destructive">3</span>
+                <span className="w-5 h-5 rounded-full bg-destructive/10 flex items-center justify-center text-xs font-bold text-destructive shrink-0">3</span>
                 How Money Was Spent (Invested)
               </h4>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
                   <span className="text-sm"><Receipt className="w-3.5 h-3.5 inline mr-1" />Expenses</span>
                   <span className="font-semibold">{fmt(totals.expenses)}</span>
@@ -294,10 +443,10 @@ export default function DashboardPage() {
             {/* Step 4: Money coming back */}
             <div className="space-y-2">
               <h4 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-success/10 flex items-center justify-center text-xs font-bold text-success">4</span>
+                <span className="w-5 h-5 rounded-full bg-success/10 flex items-center justify-center text-xs font-bold text-success shrink-0">4</span>
                 Money Coming Back (Received from Clients)
               </h4>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5">
                   <span className="text-sm">Client Payments</span>
                   <span className="font-semibold text-success">{fmt(totals.clientPayments)}</span>
@@ -330,14 +479,14 @@ export default function DashboardPage() {
                 return (
                   <Link key={pid} to={`/projects/${pid}`}>
                     <div className="flex items-center justify-between py-3 px-4 rounded-lg bg-muted/50 hover:bg-muted/80 transition-colors">
-                      <div>
-                        <p className="font-medium text-sm">{d.name}</p>
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm truncate">{d.name}</p>
                         <p className="text-xs text-muted-foreground">
                           Invested: {fmt(d.invested + d.interest)} • Received: {fmt(d.received)}
                           {d.allocated > 0 && ` • Allocated: ${fmt(d.allocated)}`}
                         </p>
                       </div>
-                      <div className={`font-bold text-sm ${pProfit >= 0 ? "text-success" : "text-destructive"}`}>
+                      <div className={`font-bold text-sm shrink-0 ml-2 ${pProfit >= 0 ? "text-success" : "text-destructive"}`}>
                         {pProfit >= 0 ? "+" : ""}{fmt(pProfit)}
                       </div>
                     </div>
@@ -363,16 +512,16 @@ export default function DashboardPage() {
       {/* BORROWING SUMMARY */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2"><Landmark className="w-4 h-4" /> Borrowing Summary — Who Took, Who Bears Interest</CardTitle>
+          <CardTitle className="text-base flex items-center gap-2"><Landmark className="w-4 h-4" /> Borrowing Summary</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 text-center">
-            <div className="p-3 rounded-lg bg-muted/50"><p className="text-xs text-muted-foreground">Total Borrowed</p><p className="text-lg font-bold">{fmt(totals.totalBorrowed)}</p></div>
-            <div className="p-3 rounded-lg bg-warning/5"><p className="text-xs text-muted-foreground">Charges</p><p className="text-lg font-bold text-warning">{fmt(totals.borrowingCharges)}</p></div>
-            <div className="p-3 rounded-lg bg-warning/5"><p className="text-xs text-muted-foreground">Interest</p><p className="text-lg font-bold text-warning">{fmt(totals.interestAccrued)}</p></div>
-            <div className="p-3 rounded-lg bg-primary/5"><p className="text-xs text-muted-foreground">Allocated</p><p className="text-lg font-bold text-primary">{fmt(totals.fundAllocated)}</p></div>
-            <div className="p-3 rounded-lg bg-success/5"><p className="text-xs text-muted-foreground">Repaid</p><p className="text-lg font-bold text-success">{fmt(totals.totalRepaid)}</p></div>
-            <div className="p-3 rounded-lg bg-destructive/5"><p className="text-xs text-muted-foreground">Outstanding</p><p className="text-lg font-bold text-destructive">{fmt(outstandingDebt)}</p></div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+            <div className="p-3 rounded-lg bg-muted/50"><p className="text-[10px] text-muted-foreground uppercase">Total Borrowed</p><p className="text-base font-bold mt-0.5">{fmt(totals.totalBorrowed)}</p></div>
+            <div className="p-3 rounded-lg bg-warning/5"><p className="text-[10px] text-muted-foreground uppercase">Charges</p><p className="text-base font-bold text-warning mt-0.5">{fmt(totals.borrowingCharges)}</p></div>
+            <div className="p-3 rounded-lg bg-warning/5"><p className="text-[10px] text-muted-foreground uppercase">Interest</p><p className="text-base font-bold text-warning mt-0.5">{fmt(totals.interestAccrued)}</p></div>
+            <div className="p-3 rounded-lg bg-primary/5"><p className="text-[10px] text-muted-foreground uppercase">Allocated</p><p className="text-base font-bold text-primary mt-0.5">{fmt(totals.fundAllocated)}</p></div>
+            <div className="p-3 rounded-lg bg-success/5"><p className="text-[10px] text-muted-foreground uppercase">Repaid</p><p className="text-base font-bold text-success mt-0.5">{fmt(totals.totalRepaid)}</p></div>
+            <div className="p-3 rounded-lg bg-destructive/5"><p className="text-[10px] text-muted-foreground uppercase">Outstanding</p><p className="text-base font-bold text-destructive mt-0.5">{fmt(outstandingDebt)}</p></div>
           </div>
         </CardContent>
       </Card>
@@ -416,8 +565,8 @@ export default function DashboardPage() {
                 <div className="grid grid-cols-2 gap-2 mt-2">
                   {statusData.map((item) => (
                     <div key={item.name} className="flex items-center gap-2 text-xs">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-muted-foreground">{item.name}</span>
+                      <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                      <span className="text-muted-foreground truncate">{item.name}</span>
                       <span className="font-semibold ml-auto">{item.value}</span>
                     </div>
                   ))}

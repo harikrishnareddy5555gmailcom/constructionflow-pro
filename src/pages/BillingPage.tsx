@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus } from "lucide-react";
+import { Plus, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientBillLedger, deleteLedgerByRef } from "@/lib/ledger";
@@ -30,6 +30,15 @@ export default function BillingPage() {
   const [bRetentionManual, setBRetentionManual] = useState("");
   const [bStatus, setBStatus] = useState("Pending");
   const [bNotes, setBNotes] = useState("");
+
+  // Edit state
+  const [editOpen, setEditOpen] = useState(false);
+  const [editBill, setEditBill] = useState<any>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editRetention, setEditRetention] = useState("");
+  const [editRetentionMode, setEditRetentionMode] = useState<"percent" | "manual">("percent");
+  const [editRetentionManual, setEditRetentionManual] = useState("");
+  const [editNotes, setEditNotes] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
@@ -58,6 +67,18 @@ export default function BillingPage() {
       return { retentionAmount: manual, retPercent: Math.round(pct * 100) / 100, payableAmount: amount - manual };
     }
     const retPercent = Number(bRetention) || 0;
+    const retentionAmount = Math.round(amount * retPercent / 100);
+    return { retentionAmount, retPercent, payableAmount: amount - retentionAmount };
+  };
+
+  const computedEditRetention = () => {
+    const amount = Number(editAmount) || 0;
+    if (editRetentionMode === "manual") {
+      const manual = Number(editRetentionManual) || 0;
+      const pct = amount > 0 ? ((manual / amount) * 100) : 0;
+      return { retentionAmount: manual, retPercent: Math.round(pct * 100) / 100, payableAmount: amount - manual };
+    }
+    const retPercent = Number(editRetention) || 0;
     const retentionAmount = Math.round(amount * retPercent / 100);
     return { retentionAmount, retPercent, payableAmount: amount - retentionAmount };
   };
@@ -101,16 +122,61 @@ export default function BillingPage() {
     fetchData();
   };
 
+  const openEditDialog = (bill: any) => {
+    setEditBill(bill);
+    setEditAmount(String(bill.amount));
+    setEditRetention(String(bill.retention_percent || 10));
+    setEditRetentionMode("percent");
+    setEditRetentionManual("");
+    setEditNotes(bill.notes || "");
+    setEditOpen(true);
+  };
+
+  const handleEdit = async () => {
+    if (!editBill || !editAmount || Number(editAmount) <= 0) { toast.error("Enter valid amount"); return; }
+    const amount = Number(editAmount);
+    const { retentionAmount, retPercent, payableAmount } = computedEditRetention();
+
+    if (retentionAmount < 0 || retentionAmount > amount) {
+      toast.error("Retention amount cannot exceed bill amount"); return;
+    }
+
+    const { error } = await supabase.from("bills").update({
+      amount,
+      retention_percent: retPercent,
+      retention_amount: retentionAmount,
+      payable_amount: payableAmount,
+      notes: editNotes || null,
+    }).eq("id", editBill.id);
+
+    if (error) { toast.error("Failed to update bill"); return; }
+
+    // Update ledger entries: delete old ones and re-create
+    await deleteLedgerByRef(editBill.id);
+    await postLedger(clientBillLedger({
+      id: editBill.id,
+      date: editBill.date,
+      project_id: editBill.project_id,
+      amount,
+      retention_amount: retentionAmount,
+      payable_amount: payableAmount,
+      bill_number: editBill.bill_number,
+    }));
+
+    toast.success("Bill updated");
+    setEditOpen(false);
+    setEditBill(null);
+    fetchData();
+  };
+
   const handleStatusToggle = async (billId: string, currentStatus: string) => {
     const newStatus = currentStatus === "Paid" ? "Pending" : "Paid";
     const { error } = await supabase.from("bills").update({ status: newStatus }).eq("id", billId);
     if (error) { toast.error("Failed to update"); return; }
 
-    // When bill is marked as Paid → auto-create a payment entry with payable_amount as "Pending" for admin to review
     if (newStatus === "Paid") {
       const bill = bills.find(b => b.id === billId);
       if (bill) {
-        // Check if payment already exists for this bill
         const { data: existing } = await supabase.from("payments")
           .select("id").eq("bill_number", bill.bill_number).limit(1);
         if (!existing || existing.length === 0) {
@@ -133,6 +199,7 @@ export default function BillingPage() {
   };
 
   const { retentionAmount: previewRetention, payableAmount: previewPayable } = computedRetention();
+  const editPreview = computedEditRetention();
 
   return (
     <div className="space-y-6">
@@ -163,7 +230,6 @@ export default function BillingPage() {
                 <Input type="number" placeholder="2500000" value={bAmount} onChange={e => setBAmount(e.target.value)} />
               </div>
 
-              {/* Retention: Toggle between % and Manual */}
               <div className="space-y-2">
                 <Label>Retention Deduction</Label>
                 <Tabs value={bRetentionMode} onValueChange={(v) => setBRetentionMode(v as "percent" | "manual")}>
@@ -207,6 +273,47 @@ export default function BillingPage() {
         )}
       </PageHeader>
 
+      {/* Edit Bill Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Edit Bill — {editBill?.bill_number}</DialogTitle></DialogHeader>
+          {editBill && (
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label>Bill Amount (₹)</Label>
+                <Input type="number" value={editAmount} onChange={e => setEditAmount(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>Retention Deduction</Label>
+                <Tabs value={editRetentionMode} onValueChange={(v) => setEditRetentionMode(v as "percent" | "manual")}>
+                  <TabsList className="w-full">
+                    <TabsTrigger value="percent" className="flex-1">By Percentage (%)</TabsTrigger>
+                    <TabsTrigger value="manual" className="flex-1">Manual Amount (₹)</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                {editRetentionMode === "percent" ? (
+                  <Input type="number" placeholder="10" value={editRetention} onChange={e => setEditRetention(e.target.value)} />
+                ) : (
+                  <Input type="number" placeholder="Enter retention amount" value={editRetentionManual} onChange={e => setEditRetentionManual(e.target.value)} />
+                )}
+                {Number(editAmount) > 0 && (
+                  <div className="text-xs text-muted-foreground bg-muted/50 p-2 rounded-lg space-y-0.5">
+                    <div className="flex justify-between"><span>Bill Amount</span><span className="font-medium">{fmt(Number(editAmount))}</span></div>
+                    <div className="flex justify-between"><span>Retention</span><span className="font-medium text-warning">− {fmt(editPreview.retentionAmount)}</span></div>
+                    <div className="flex justify-between border-t border-border pt-1 mt-1"><span className="font-semibold">Payable</span><span className="font-bold text-primary">{fmt(editPreview.payableAmount)}</span></div>
+                  </div>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label>Notes</Label>
+                <Input placeholder="Optional notes" value={editNotes} onChange={e => setEditNotes(e.target.value)} />
+              </div>
+              <Button className="w-full" onClick={handleEdit}>Update Bill</Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>
       ) : bills.length === 0 ? (
@@ -229,6 +336,11 @@ export default function BillingPage() {
                 <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
               )
             )},
+            { key: "actions", label: "", render: (item: any) => canEdit ? (
+              <Button variant="ghost" size="sm" onClick={() => openEditDialog(item)}>
+                <Pencil className="w-3.5 h-3.5" />
+              </Button>
+            ) : null },
           ]}
           data={bills}
         />
