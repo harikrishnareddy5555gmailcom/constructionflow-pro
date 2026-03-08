@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -25,7 +26,10 @@ export default function BillingPage() {
   const [bDate, setBDate] = useState(new Date().toISOString().split("T")[0]);
   const [bAmount, setBAmount] = useState("");
   const [bRetention, setBRetention] = useState("10");
+  const [bRetentionMode, setBRetentionMode] = useState<"percent" | "manual">("percent");
+  const [bRetentionManual, setBRetentionManual] = useState("");
   const [bStatus, setBStatus] = useState("Pending");
+  const [bNotes, setBNotes] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
@@ -38,7 +42,7 @@ export default function BillingPage() {
       ...bill,
       projectName: (proj || []).find(p => p.id === bill.project_id)?.name || "—",
       amountDisplay: fmt(bill.amount),
-      retentionDisplay: fmt(bill.retention_amount),
+      retentionDisplay: `${fmt(bill.retention_amount)} (${bill.retention_percent}%)`,
       payableDisplay: fmt(bill.payable_amount),
     })));
     setLoading(false);
@@ -46,12 +50,26 @@ export default function BillingPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  const computedRetention = () => {
+    const amount = Number(bAmount) || 0;
+    if (bRetentionMode === "manual") {
+      const manual = Number(bRetentionManual) || 0;
+      const pct = amount > 0 ? ((manual / amount) * 100) : 0;
+      return { retentionAmount: manual, retPercent: Math.round(pct * 100) / 100, payableAmount: amount - manual };
+    }
+    const retPercent = Number(bRetention) || 0;
+    const retentionAmount = Math.round(amount * retPercent / 100);
+    return { retentionAmount, retPercent, payableAmount: amount - retentionAmount };
+  };
+
   const handleAdd = async () => {
     if (!bBillNo || !bAmount || Number(bAmount) <= 0) { toast.error("Enter bill number and amount"); return; }
     const amount = Number(bAmount);
-    const retPercent = Number(bRetention) || 10;
-    const retentionAmount = Math.round(amount * retPercent / 100);
-    const payableAmount = amount - retentionAmount;
+    const { retentionAmount, retPercent, payableAmount } = computedRetention();
+
+    if (retentionAmount < 0 || retentionAmount > amount) {
+      toast.error("Retention amount cannot exceed bill amount"); return;
+    }
 
     const { data, error } = await supabase.from("bills").insert({
       bill_number: bBillNo,
@@ -62,10 +80,10 @@ export default function BillingPage() {
       retention_amount: retentionAmount,
       payable_amount: payableAmount,
       status: bStatus,
+      notes: bNotes || null,
     }).select().single();
     if (error || !data) { toast.error("Failed to add bill"); return; }
 
-    // Post ledger entries (revenue + retention)
     await postLedger(clientBillLedger({
       id: data.id,
       date: data.date,
@@ -78,7 +96,8 @@ export default function BillingPage() {
 
     toast.success("Bill created");
     setAddOpen(false);
-    setBBillNo(""); setBAmount(""); setBProjectId("");
+    setBBillNo(""); setBAmount(""); setBProjectId(""); setBRetentionManual(""); setBNotes("");
+    setBRetentionMode("percent"); setBRetention("10");
     fetchData();
   };
 
@@ -90,6 +109,8 @@ export default function BillingPage() {
     fetchData();
   };
 
+  const { retentionAmount: previewRetention, payableAmount: previewPayable } = computedRetention();
+
   return (
     <div className="space-y-6">
       <PageHeader title="Client Billing" description="Manage client bills and invoices">
@@ -98,7 +119,7 @@ export default function BillingPage() {
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> New Bill</Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Create New Bill</DialogTitle></DialogHeader>
             <div className="space-y-4 py-4">
               <div className="grid grid-cols-2 gap-3">
@@ -114,9 +135,37 @@ export default function BillingPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" placeholder="2500000" value={bAmount} onChange={e => setBAmount(e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>Retention %</Label><Input type="number" placeholder="10" value={bRetention} onChange={e => setBRetention(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Bill Amount (₹)</Label>
+                <Input type="number" placeholder="2500000" value={bAmount} onChange={e => setBAmount(e.target.value)} />
+              </div>
+
+              {/* Retention: Toggle between % and Manual */}
+              <div className="space-y-2">
+                <Label>Retention Deduction</Label>
+                <Tabs value={bRetentionMode} onValueChange={(v) => setBRetentionMode(v as "percent" | "manual")}>
+                  <TabsList className="w-full">
+                    <TabsTrigger value="percent" className="flex-1">By Percentage (%)</TabsTrigger>
+                    <TabsTrigger value="manual" className="flex-1">Manual Amount (₹)</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                {bRetentionMode === "percent" ? (
+                  <Input type="number" placeholder="10" value={bRetention} onChange={e => setBRetention(e.target.value)} />
+                ) : (
+                  <Input type="number" placeholder="Enter retention amount" value={bRetentionManual} onChange={e => setBRetentionManual(e.target.value)} />
+                )}
+                {Number(bAmount) > 0 && (
+                  <div className="text-xs text-muted-foreground bg-muted/50 p-2 rounded-lg space-y-0.5">
+                    <div className="flex justify-between"><span>Bill Amount</span><span className="font-medium">{fmt(Number(bAmount))}</span></div>
+                    <div className="flex justify-between"><span>Retention</span><span className="font-medium text-warning">− {fmt(previewRetention)}</span></div>
+                    <div className="flex justify-between border-t border-border pt-1 mt-1"><span className="font-semibold">Payable</span><span className="font-bold text-primary">{fmt(previewPayable)}</span></div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Notes</Label>
+                <Input placeholder="Optional notes" value={bNotes} onChange={e => setBNotes(e.target.value)} />
               </div>
               <div className="space-y-1.5">
                 <Label>Status</Label>
