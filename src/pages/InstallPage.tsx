@@ -60,7 +60,7 @@ const InstallPage = () => {
       <Card className="max-w-md w-full">
         <CardHeader className="text-center">
           <div className="mx-auto mb-4">
-            <img src="/pwa-icon-192.png" alt="ContractFlow" className="h-20 w-20 rounded-2xl" />
+            <img src="/pwa-icon-192.png" alt="SR CONSTRUCTIONS" className="h-20 w-20 rounded-2xl" />
           </div>
           <CardTitle className="text-2xl">Install ContractFlow</CardTitle>
           <CardDescription>Install the app on your phone for quick access, offline support, and a native app experience.</CardDescription>
