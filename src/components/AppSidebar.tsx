@@ -100,7 +100,14 @@ export function AppSidebar() {
               )}
             >
               <Icon className={cn("w-[18px] h-[18px] shrink-0", active && "text-primary")} />
-              {!collapsed && <span>{item.label}</span>}
+              {!collapsed && (
+                <span className="flex-1">{item.label}</span>
+              )}
+              {!collapsed && item.path === "/payments" && pendingPayments > 0 && (
+                <span className="ml-auto flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold">
+                  {pendingPayments}
+                </span>
+              )}
             </Link>
           );
         })}
