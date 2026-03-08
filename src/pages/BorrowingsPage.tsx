@@ -172,6 +172,7 @@ export default function BorrowingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Borrowings" description="Track borrowed money, charges, interest & repayments">
+        {canAdmin && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Borrowing</Button>
