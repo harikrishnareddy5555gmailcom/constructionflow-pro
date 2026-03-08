@@ -225,13 +225,23 @@ export default function BorrowingsPage() {
     if (Number(allocAmount) > selectedBorrowing.unallocated) {
       toast.error(`Only ${fmt(selectedBorrowing.unallocated)} available to allocate`); return;
     }
+    const allocAmt = Number(allocAmount);
+    // Calculate proportional share of charges
+    const proportion = selectedBorrowing.borrowed_amount > 0 ? allocAmt / selectedBorrowing.borrowed_amount : 0;
+    const proportionalCharges = {
+      processingFee: Math.round((selectedBorrowing.processing_fee || 0) * proportion),
+      bankCharges: Math.round((selectedBorrowing.bank_charges || 0) * proportion),
+      penalty: Math.round((selectedBorrowing.penalty_charges || 0) * proportion),
+    };
+    const totalPropCharges = proportionalCharges.processingFee + proportionalCharges.bankCharges + proportionalCharges.penalty;
+
     const { data, error } = await supabase.from("fund_allocations").insert({
       borrowing_id: selectedBorrowing.id, project_id: allocProjectId,
-      amount: Number(allocAmount), date: TODAY, note: allocNote || null,
+      amount: allocAmt, date: TODAY, note: allocNote || null,
     }).select().single();
     if (error || !data) { toast.error("Failed to allocate funds"); return; }
     const projName = projects.find(p => p.id === allocProjectId)?.name || "";
-    await postLedger(fundAllocationLedger({ ...data, lender: selectedBorrowing.lender }));
+    await postLedger(fundAllocationLedger({ ...data, lender: selectedBorrowing.lender, proportionalCharges }));
     toast.success(`${fmt(Number(allocAmount))} allocated to ${projName}`);
     setAllocAmount(""); setAllocNote(""); setAllocProjectId(""); setShowAllocForm(false);
     await fetchData();

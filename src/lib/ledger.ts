@@ -136,8 +136,11 @@ export function repaymentLedger(r: { id: string; date: string; amount: number; n
   }];
 }
 
-export function fundAllocationLedger(a: { id: string; date: string; project_id: string; amount: number; lender: string }): LedgerEntry[] {
-  return [{
+export function fundAllocationLedger(a: {
+  id: string; date: string; project_id: string; amount: number; lender: string;
+  proportionalCharges?: { processingFee: number; bankCharges: number; penalty: number };
+}): LedgerEntry[] {
+  const entries: LedgerEntry[] = [{
     date: a.date,
     project_id: a.project_id,
     transaction_type: "Fund Allocation",
@@ -148,6 +151,40 @@ export function fundAllocationLedger(a: { id: string; date: string; project_id: 
     amount: a.amount,
     description: `Fund allocated from ${a.lender}`,
   }];
+
+  // Proportional charges borne by this project
+  const ch = a.proportionalCharges;
+  if (ch) {
+    if (ch.processingFee > 0) {
+      entries.push({
+        date: a.date, project_id: a.project_id,
+        transaction_type: "Expense", reference_module: "fund_allocations", reference_id: a.id,
+        debit_account: "Processing Charge Expense", credit_account: "Borrowing Liability",
+        amount: ch.processingFee,
+        description: `Processing fee share – ${a.lender}`,
+      });
+    }
+    if (ch.bankCharges > 0) {
+      entries.push({
+        date: a.date, project_id: a.project_id,
+        transaction_type: "Expense", reference_module: "fund_allocations", reference_id: a.id,
+        debit_account: "Bank Charges Expense", credit_account: "Borrowing Liability",
+        amount: ch.bankCharges,
+        description: `Bank charges share – ${a.lender}`,
+      });
+    }
+    if (ch.penalty > 0) {
+      entries.push({
+        date: a.date, project_id: a.project_id,
+        transaction_type: "Expense", reference_module: "fund_allocations", reference_id: a.id,
+        debit_account: "Penalty Expense", credit_account: "Borrowing Liability",
+        amount: ch.penalty,
+        description: `Penalty share – ${a.lender}`,
+      });
+    }
+  }
+
+  return entries;
 }
 
 export function interestLedger(i: { id: string; period_end: string; project_id?: string | null; amount: number; lender: string }): LedgerEntry[] {
