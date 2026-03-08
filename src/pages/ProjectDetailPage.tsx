@@ -295,6 +295,7 @@ export default function ProjectDetailPage() {
       <Tabs defaultValue="worklogs">
         <TabsList className="flex flex-wrap">
           <TabsTrigger value="worklogs">Work Logs</TabsTrigger>
+          {showFinancials && <TabsTrigger value="financials">Financials</TabsTrigger>}
           {showFinancials && <TabsTrigger value="expenses">Expenses</TabsTrigger>}
           {showFinancials && <TabsTrigger value="payments">Payments</TabsTrigger>}
           {showFinancials && <TabsTrigger value="equipment">Equipment Rentals</TabsTrigger>}
