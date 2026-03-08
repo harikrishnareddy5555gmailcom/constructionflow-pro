@@ -59,7 +59,7 @@ export default function ProjectDetailPage() {
   const fetchData = async () => {
     if (!id) return;
     setLoading(true);
-    const [{ data: proj }, { data: exp }, { data: pay }, { data: rentData }, { data: rpData }, { data: wl }, { data: wli }] = await Promise.all([
+    const [{ data: proj }, { data: exp }, { data: pay }, { data: rentData }, { data: rpData }, { data: wl }, { data: wli }, { data: ledger }] = await Promise.all([
       supabase.from("projects").select("*").eq("id", id).single(),
       supabase.from("expenses").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("payments").select("*").eq("project_id", id).order("date", { ascending: false }),
@@ -67,6 +67,7 @@ export default function ProjectDetailPage() {
       supabase.from("rental_payments").select("*"),
       supabase.from("work_logs").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("work_log_images").select("*"),
+      supabase.from("ledger_entries").select("transaction_type, amount").eq("project_id", id),
     ]);
     setProject(proj);
     setExpenses(exp || []);
