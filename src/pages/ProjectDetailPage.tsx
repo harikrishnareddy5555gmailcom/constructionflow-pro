@@ -482,6 +482,15 @@ export default function ProjectDetailPage() {
         {/* ─── Financials Tab ─── */}
         {showFinancials && (
           <TabsContent value="financials" className="mt-4 space-y-6">
+            {/* Export buttons */}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={exportToPDF}>
+                <Download className="w-4 h-4 mr-1" /> PDF
+              </Button>
+              <Button variant="outline" size="sm" onClick={exportToCSV}>
+                <Download className="w-4 h-4 mr-1" /> CSV
+              </Button>
+            </div>
             {/* P&L Hero */}
             <Card className={projectProfit >= 0 ? "bg-success/5 border-success/20" : "bg-destructive/5 border-destructive/20"}>
               <CardContent className="p-5">
