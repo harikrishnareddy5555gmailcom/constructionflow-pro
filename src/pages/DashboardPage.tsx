@@ -8,8 +8,7 @@ import {
   TrendingUp, AlertCircle, Wallet
 } from "lucide-react";
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell
+  PieChart, Pie, Cell, Tooltip, ResponsiveContainer
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -32,20 +31,18 @@ const fmt = (n: number) =>
 
 export default function DashboardPage() {
   const [projects, setProjects] = useState<any[]>([]);
-  const [totalBorrowed, setTotalBorrowed] = useState(0);
-  const [totalRepaid, setTotalRepaid] = useState(0);
-  const [totalExpenses, setTotalExpenses] = useState(0);
-  const [totalPayments, setTotalPayments] = useState(0);
   const [statusData, setStatusData] = useState<{ name: string; value: number; color: string }[]>([]);
+  const [ledgerTotals, setLedgerTotals] = useState({
+    revenue: 0, expenses: 0, borrowed: 0, repaid: 0,
+    interest: 0, vendorPayments: 0, paymentsReceived: 0,
+    retentionHeld: 0, retentionReleased: 0, charges: 0,
+  });
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: borr }, { data: rep }, { data: exp }, { data: pay }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
-        supabase.from("borrowings").select("borrowed_amount"),
-        supabase.from("repayments").select("amount"),
-        supabase.from("expenses").select("amount"),
-        supabase.from("payments").select("amount, status"),
+        supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount"),
       ]);
 
       const projectRows = (proj || []).map(p => ({
@@ -64,80 +61,97 @@ export default function DashboardPage() {
         name, value, color: projectStatusColors[name] || "hsl(215, 10%, 45%)",
       })));
 
-      setTotalBorrowed((borr || []).reduce((s, b) => s + (b.borrowed_amount || 0), 0));
-      setTotalRepaid((rep || []).reduce((s, r) => s + (r.amount || 0), 0));
-      setTotalExpenses((exp || []).reduce((s, e) => s + (e.amount || 0), 0));
-      setTotalPayments((pay || []).filter(p => p.status === "Received").reduce((s, p) => s + (p.amount || 0), 0));
+      // Calculate all totals from ledger
+      const totals = {
+        revenue: 0, expenses: 0, borrowed: 0, repaid: 0,
+        interest: 0, vendorPayments: 0, paymentsReceived: 0,
+        retentionHeld: 0, retentionReleased: 0, charges: 0,
+      };
+      (ledger || []).forEach(e => {
+        const amt = e.amount || 0;
+        switch (e.transaction_type) {
+          case "Expense": totals.expenses += amt; break;
+          case "Borrowing":
+          case "Credit Card Withdrawal":
+            if (e.debit_account === "Cash Account") totals.borrowed += amt;
+            else totals.charges += amt; // processing/bank/penalty
+            break;
+          case "Borrowing Repayment": totals.repaid += amt; break;
+          case "Borrowing Interest": totals.interest += amt; break;
+          case "Client Bill": totals.revenue += amt; break;
+          case "Client Payment": totals.paymentsReceived += amt; break;
+          case "Retention Deduction": totals.retentionHeld += amt; totals.revenue += amt; break;
+          case "Retention Release": totals.retentionReleased += amt; break;
+          case "Vendor Payment": totals.vendorPayments += amt; break;
+        }
+      });
+      setLedgerTotals(totals);
     };
     fetchAll();
   }, []);
 
-  const cashInHand = totalBorrowed - totalRepaid - totalExpenses + totalPayments;
+  const cashInHand = ledgerTotals.borrowed - ledgerTotals.repaid - ledgerTotals.expenses - ledgerTotals.vendorPayments + ledgerTotals.paymentsReceived + ledgerTotals.retentionReleased;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Dashboard" description="Overview of your construction business" />
+      <PageHeader title="Dashboard" description="All figures calculated from ledger entries" />
 
-      {/* KPI Cards - fixed grid */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Projects"
-          value={String(projects.length)}
-          subtitle={`${statusData.find(s => s.name === "In Progress")?.value || 0} active`}
-          icon={FolderKanban}
-          variant="primary"
-        />
-        <StatCard
-          title="Total Expenses"
-          value={fmt(totalExpenses)}
-          icon={Receipt}
-          variant="warning"
-        />
-        <StatCard
-          title="Payments Received"
-          value={fmt(totalPayments)}
-          icon={CreditCard}
-          variant="success"
-        />
-        <StatCard
-          title="Cash In Hand"
-          value={fmt(cashInHand)}
-          subtitle="Borrowed − Repaid − Expenses + Payments"
-          icon={Wallet}
-          variant="accent"
-        />
+        <StatCard title="Total Projects" value={String(projects.length)} subtitle={`${statusData.find(s => s.name === "In Progress")?.value || 0} active`} icon={FolderKanban} variant="primary" />
+        <StatCard title="Total Expenses" value={fmt(ledgerTotals.expenses)} icon={Receipt} variant="warning" />
+        <StatCard title="Payments Received" value={fmt(ledgerTotals.paymentsReceived)} icon={CreditCard} variant="success" />
+        <StatCard title="Cash In Hand" value={fmt(cashInHand)} subtitle="From ledger" icon={Wallet} variant="accent" />
       </div>
 
-      {/* Borrowing summary row */}
+      {/* Borrowing summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Total Borrowed" value={fmt(totalBorrowed)} icon={Landmark} variant="accent" />
-        <StatCard title="Total Repaid" value={fmt(totalRepaid)} icon={TrendingUp} variant="success" />
-        <StatCard title="Outstanding Debt" value={fmt(totalBorrowed - totalRepaid)} icon={AlertCircle} variant="warning" />
+        <StatCard title="Total Borrowed" value={fmt(ledgerTotals.borrowed)} icon={Landmark} variant="accent" />
+        <StatCard title="Total Repaid" value={fmt(ledgerTotals.repaid)} icon={TrendingUp} variant="success" />
+        <StatCard title="Outstanding Debt" value={fmt(ledgerTotals.borrowed + ledgerTotals.charges + ledgerTotals.interest - ledgerTotals.repaid)} icon={AlertCircle} variant="warning" />
       </div>
 
-      {/* Charts */}
+      {/* Financial Summary + Status Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Financial Summary</CardTitle>
+            <CardTitle className="text-base">Financial Summary (from Ledger)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
               <div className="p-3 rounded-lg bg-accent/5">
-                <p className="text-xs text-muted-foreground">Borrowed</p>
-                <p className="text-lg font-bold">{fmt(totalBorrowed)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-success/5">
-                <p className="text-xs text-muted-foreground">Repaid</p>
-                <p className="text-lg font-bold text-success">{fmt(totalRepaid)}</p>
+                <p className="text-xs text-muted-foreground">Revenue</p>
+                <p className="text-lg font-bold">{fmt(ledgerTotals.revenue)}</p>
               </div>
               <div className="p-3 rounded-lg bg-warning/5">
                 <p className="text-xs text-muted-foreground">Expenses</p>
-                <p className="text-lg font-bold text-warning">{fmt(totalExpenses)}</p>
+                <p className="text-lg font-bold text-warning">{fmt(ledgerTotals.expenses)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-success/5">
+                <p className="text-xs text-muted-foreground">Payments In</p>
+                <p className="text-lg font-bold text-success">{fmt(ledgerTotals.paymentsReceived)}</p>
               </div>
               <div className="p-3 rounded-lg bg-primary/5">
-                <p className="text-xs text-muted-foreground">Payments In</p>
-                <p className="text-lg font-bold text-primary">{fmt(totalPayments)}</p>
+                <p className="text-xs text-muted-foreground">Vendor Payments</p>
+                <p className="text-lg font-bold text-primary">{fmt(ledgerTotals.vendorPayments)}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center mt-3">
+              <div className="p-3 rounded-lg bg-muted/50">
+                <p className="text-xs text-muted-foreground">Borrowed</p>
+                <p className="text-lg font-bold">{fmt(ledgerTotals.borrowed)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-warning/5">
+                <p className="text-xs text-muted-foreground">Charges + Interest</p>
+                <p className="text-lg font-bold text-warning">{fmt(ledgerTotals.charges + ledgerTotals.interest)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-success/5">
+                <p className="text-xs text-muted-foreground">Repaid</p>
+                <p className="text-lg font-bold text-success">{fmt(ledgerTotals.repaid)}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-accent/5">
+                <p className="text-xs text-muted-foreground">Retention Held</p>
+                <p className="text-lg font-bold">{fmt(ledgerTotals.retentionHeld - ledgerTotals.retentionReleased)}</p>
               </div>
             </div>
           </CardContent>
@@ -152,15 +166,7 @@ export default function DashboardPage() {
               <>
                 <ResponsiveContainer width="100%" height={180}>
                   <PieChart>
-                    <Pie
-                      data={statusData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={50}
-                      outerRadius={75}
-                      paddingAngle={3}
-                      dataKey="value"
-                    >
+                    <Pie data={statusData} cx="50%" cy="50%" innerRadius={50} outerRadius={75} paddingAngle={3} dataKey="value">
                       {statusData.map((entry, i) => (
                         <Cell key={i} fill={entry.color} />
                       ))}
@@ -185,7 +191,6 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {/* Recent Projects */}
       <DataTable columns={projectColumns} data={projects.slice(0, 10)} title="Recent Projects" />
     </div>
   );

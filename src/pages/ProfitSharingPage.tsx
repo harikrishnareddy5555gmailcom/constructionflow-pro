@@ -19,13 +19,11 @@ export default function ProfitSharingPage() {
   const [shares, setShares] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Add partner
   const [addPartnerOpen, setAddPartnerOpen] = useState(false);
   const [pName, setPName] = useState("");
   const [pPhone, setPPhone] = useState("");
   const [pEmail, setPEmail] = useState("");
 
-  // Add share
   const [addShareOpen, setAddShareOpen] = useState(false);
   const [sProjectId, setSProjectId] = useState("");
   const [sPartnerId, setSPartnerId] = useState("");
@@ -33,28 +31,45 @@ export default function ProfitSharingPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: sh }, { data: exp }, { data: pay }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: sh }, { data: ledger }] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("profit_shares").select("*"),
-      supabase.from("expenses").select("project_id, amount"),
-      supabase.from("payments").select("project_id, amount, status"),
+      supabase.from("ledger_entries").select("project_id, transaction_type, amount"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
 
-    // Calculate profit per project
-    const expByProject: Record<string, number> = {};
-    (exp || []).forEach(e => { expByProject[e.project_id || ""] = (expByProject[e.project_id || ""] || 0) + e.amount; });
-    const payByProject: Record<string, number> = {};
-    (pay || []).filter(x => x.status === "Received").forEach(x => { payByProject[x.project_id || ""] = (payByProject[x.project_id || ""] || 0) + x.amount; });
+    // Calculate profit per project from ledger
+    const revenueByProject: Record<string, number> = {};
+    const expenseByProject: Record<string, number> = {};
+    const vendorByProject: Record<string, number> = {};
+    const interestByProject: Record<string, number> = {};
+
+    (ledger || []).forEach(e => {
+      const pid = e.project_id || "";
+      const amt = e.amount || 0;
+      switch (e.transaction_type) {
+        case "Client Bill":
+        case "Retention Deduction":
+          revenueByProject[pid] = (revenueByProject[pid] || 0) + amt; break;
+        case "Expense":
+          expenseByProject[pid] = (expenseByProject[pid] || 0) + amt; break;
+        case "Vendor Payment":
+          vendorByProject[pid] = (vendorByProject[pid] || 0) + amt; break;
+        case "Borrowing Interest":
+          interestByProject[pid] = (interestByProject[pid] || 0) + amt; break;
+      }
+    });
 
     const enriched = (sh || []).map(s => {
       const project = (proj || []).find(pr => pr.id === s.project_id);
       const partner = (p || []).find(pa => pa.id === s.partner_id);
-      const totalPayments = payByProject[s.project_id] || 0;
-      const totalExpenses = expByProject[s.project_id] || 0;
-      const profit = totalPayments - totalExpenses;
+      const revenue = revenueByProject[s.project_id] || 0;
+      const expenses = expenseByProject[s.project_id] || 0;
+      const vendors = vendorByProject[s.project_id] || 0;
+      const interest = interestByProject[s.project_id] || 0;
+      const profit = revenue - expenses - vendors - interest;
       const shareAmount = Math.round(profit * (s.share_percent / 100));
       return {
         ...s,
@@ -97,7 +112,7 @@ export default function ProfitSharingPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Profit Sharing" description="Partner profit distribution across projects">
+      <PageHeader title="Profit Sharing" description="Partner profit distribution – calculated from ledger">
         <div className="flex gap-2">
           <Dialog open={addPartnerOpen} onOpenChange={setAddPartnerOpen}>
             <DialogTrigger asChild>
@@ -148,7 +163,6 @@ export default function ProfitSharingPage() {
         </div>
       </PageHeader>
 
-      {/* Partners list */}
       {partners.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
