@@ -811,16 +811,28 @@ export default function BorrowingsPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 gap-2">
-                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowAllocForm(true); setShowRepayForm(false); setShowInterestForm(false); }}>
-                      <Send className="w-3 h-3 mr-1" /> Allocate
-                    </Button>
-                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowInterestForm(true); setShowAllocForm(false); setShowRepayForm(false); }}>
-                      <TrendingDown className="w-3 h-3 mr-1" /> Interest
-                    </Button>
-                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowRepayForm(true); setShowAllocForm(false); setShowInterestForm(false); }}>
-                      <HandCoins className="w-3 h-3 mr-1" /> Repay
-                    </Button>
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowAllocForm(true); setShowRepayForm(false); setShowInterestForm(false); }}>
+                        <Send className="w-3 h-3 mr-1" /> Allocate
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowInterestForm(true); setShowAllocForm(false); setShowRepayForm(false); }}>
+                        <TrendingDown className="w-3 h-3 mr-1" /> Interest
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowRepayForm(true); setShowAllocForm(false); setShowInterestForm(false); }}>
+                        <HandCoins className="w-3 h-3 mr-1" /> Repay
+                      </Button>
+                    </div>
+                    {canAdmin && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onClick={() => setDeleteTarget({ type: "borrowing", id: selectedBorrowing.id, label: `${selectedBorrowing.lender} (${fmt(selectedBorrowing.borrowed_amount)})` })}
+                      >
+                        <Trash2 className="w-3 h-3 mr-1" /> Delete Borrowing
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
