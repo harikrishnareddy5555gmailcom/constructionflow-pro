@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -12,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Plus, Landmark, TrendingDown, CreditCard as CreditCardIcon,
   HandCoins, Wallet, IndianRupee, ArrowDownRight, ArrowUpRight,
-  Calculator, Banknote, AlertTriangle, Receipt, FolderKanban, Send
+  Calculator, Banknote, AlertTriangle, Receipt, FolderKanban, Send, Trash2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -125,6 +126,9 @@ export default function BorrowingsPage() {
 
   const [showInterestForm, setShowInterestForm] = useState(false);
   const [intProjectId, setIntProjectId] = useState("");
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState<{ type: "borrowing" | "allocation" | "interest" | "repayment"; id: string; label: string } | null>(null);
   const [intAmount, setIntAmount] = useState("");
   const [intPeriodStart, setIntPeriodStart] = useState("");
   const [intPeriodEnd, setIntPeriodEnd] = useState(TODAY);
@@ -268,6 +272,33 @@ export default function BorrowingsPage() {
     await postLedger(interestLedger({ ...data, lender: selectedBorrowing.lender }));
     toast.success(`Interest of ${fmt(Number(intAmount))} recorded`);
     setIntAmount(""); setIntPeriodStart(""); setIntProjectId(""); setShowInterestForm(false);
+    await fetchData();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { type, id } = deleteTarget;
+    let error: any;
+    if (type === "borrowing") {
+      // Delete related records first
+      await supabase.from("interest_entries").delete().eq("borrowing_id", id);
+      await supabase.from("fund_allocations").delete().eq("borrowing_id", id);
+      await supabase.from("repayments").delete().eq("borrowing_id", id);
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("borrowings").delete().eq("id", id));
+      if (!error) { setSelectedBorrowing(null); }
+    } else if (type === "allocation") {
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("fund_allocations").delete().eq("id", id));
+    } else if (type === "interest") {
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("interest_entries").delete().eq("id", id));
+    } else if (type === "repayment") {
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      ({ error } = await supabase.from("repayments").delete().eq("id", id));
+    }
+    if (error) { toast.error("Failed to delete"); } else { toast.success("Deleted successfully"); }
+    setDeleteTarget(null);
     await fetchData();
   };
 
@@ -615,7 +646,14 @@ export default function BorrowingsPage() {
                                 <span className="font-medium">{a.projectName}</span>
                                 <span className="text-xs text-muted-foreground ml-2">{a.date}</span>
                               </div>
-                              <span className="font-semibold text-primary shrink-0 ml-2">{fmt(a.amount)}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-primary shrink-0">{fmt(a.amount)}</span>
+                                {canAdmin && (
+                                  <button onClick={() => setDeleteTarget({ type: "allocation", id: a.id, label: `${fmt(a.amount)} allocation to ${a.projectName}` })} className="text-destructive/50 hover:text-destructive transition-colors">
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                             {propCharges > 0 && (
                               <p className="text-[10px] text-warning mt-0.5">Bears {fmt(propCharges)} charges</p>
@@ -635,9 +673,16 @@ export default function BorrowingsPage() {
                     </h4>
                     <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.interestEntries.map(i => (
-                        <div key={i.id} className="flex justify-between px-3 py-2 rounded-lg bg-warning/5 border border-warning/10 text-sm">
+                        <div key={i.id} className="flex justify-between items-center px-3 py-2 rounded-lg bg-warning/5 border border-warning/10 text-sm">
                           <span className="text-muted-foreground">{i.period_start} → {i.period_end}</span>
-                          <span className="font-medium text-warning">{fmt(i.amount)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-warning">{fmt(i.amount)}</span>
+                            {canAdmin && (
+                              <button onClick={() => setDeleteTarget({ type: "interest", id: i.id, label: `${fmt(i.amount)} interest (${i.period_start} → ${i.period_end})` })} className="text-destructive/50 hover:text-destructive transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -652,12 +697,19 @@ export default function BorrowingsPage() {
                     </h4>
                     <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.repayments.map(r => (
-                        <div key={r.id} className="flex justify-between px-3 py-2 rounded-lg bg-muted/50 border text-sm">
+                        <div key={r.id} className="flex justify-between items-center px-3 py-2 rounded-lg bg-muted/50 border text-sm">
                           <div>
                             <span className="text-muted-foreground">{r.date}</span>
                             {r.note && <span className="text-xs text-muted-foreground ml-2">— {r.note}</span>}
                           </div>
-                          <span className="font-medium text-success">{fmt(r.amount)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-success">{fmt(r.amount)}</span>
+                            {canAdmin && (
+                              <button onClick={() => setDeleteTarget({ type: "repayment", id: r.id, label: `${fmt(r.amount)} repayment on ${r.date}` })} className="text-destructive/50 hover:text-destructive transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -759,16 +811,28 @@ export default function BorrowingsPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 gap-2">
-                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowAllocForm(true); setShowRepayForm(false); setShowInterestForm(false); }}>
-                      <Send className="w-3 h-3 mr-1" /> Allocate
-                    </Button>
-                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowInterestForm(true); setShowAllocForm(false); setShowRepayForm(false); }}>
-                      <TrendingDown className="w-3 h-3 mr-1" /> Interest
-                    </Button>
-                    <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowRepayForm(true); setShowAllocForm(false); setShowInterestForm(false); }}>
-                      <HandCoins className="w-3 h-3 mr-1" /> Repay
-                    </Button>
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowAllocForm(true); setShowRepayForm(false); setShowInterestForm(false); }}>
+                        <Send className="w-3 h-3 mr-1" /> Allocate
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowInterestForm(true); setShowAllocForm(false); setShowRepayForm(false); }}>
+                        <TrendingDown className="w-3 h-3 mr-1" /> Interest
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-xs" onClick={() => { setShowRepayForm(true); setShowAllocForm(false); setShowInterestForm(false); }}>
+                        <HandCoins className="w-3 h-3 mr-1" /> Repay
+                      </Button>
+                    </div>
+                    {canAdmin && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onClick={() => setDeleteTarget({ type: "borrowing", id: selectedBorrowing.id, label: `${selectedBorrowing.lender} (${fmt(selectedBorrowing.borrowed_amount)})` })}
+                      >
+                        <Trash2 className="w-3 h-3 mr-1" /> Delete Borrowing
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -776,6 +840,22 @@ export default function BorrowingsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm Delete</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete {deleteTarget?.label}? This action cannot be undone and related ledger entries will also be removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, FolderKanban, ClipboardList, Receipt,
@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type AppRole } from "@/components/AuthProvider";
+import { supabase } from "@/integrations/supabase/client";
 
 interface NavItem {
   label: string;
@@ -38,6 +39,18 @@ export function AppSidebar() {
   const { user, signOut, role } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingPayments, setPendingPayments] = useState(0);
+
+  useEffect(() => {
+    if (role !== "admin") return;
+    const fetchPending = async () => {
+      const { count } = await supabase.from("payments").select("*", { count: "exact", head: true }).eq("status", "Pending");
+      setPendingPayments(count || 0);
+    };
+    fetchPending();
+    const channel = supabase.channel("payments-badge").on("postgres_changes", { event: "*", schema: "public", table: "payments" }, () => fetchPending()).subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [role]);
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + "/");
 
@@ -87,7 +100,14 @@ export function AppSidebar() {
               )}
             >
               <Icon className={cn("w-[18px] h-[18px] shrink-0", active && "text-primary")} />
-              {!collapsed && <span>{item.label}</span>}
+              {!collapsed && (
+                <span className="flex-1">{item.label}</span>
+              )}
+              {!collapsed && item.path === "/payments" && pendingPayments > 0 && (
+                <span className="ml-auto flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold">
+                  {pendingPayments}
+                </span>
+              )}
             </Link>
           );
         })}
