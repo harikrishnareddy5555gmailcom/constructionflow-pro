@@ -108,6 +108,7 @@ export default function ProjectsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {/* Filters */}
