@@ -115,7 +115,7 @@ export default function BorrowingsPage() {
       toast.error("Enter lender name and amount");
       return;
     }
-    const { error } = await supabase.from("borrowings").insert({
+    const { data, error } = await supabase.from("borrowings").insert({
       type: newType,
       lender: newLender,
       borrowed_amount: Number(newAmount),
@@ -125,8 +125,9 @@ export default function BorrowingsPage() {
       monthly_rate: Number(newRate) || 0,
       borrow_date: newDate,
       notes: newNotes || null,
-    });
-    if (error) { toast.error("Failed to add borrowing"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to add borrowing"); return; }
+    await postLedger(borrowingLedger(data));
     toast.success("Borrowing added successfully");
     setAddOpen(false);
     setNewLender(""); setNewAmount(""); setNewRate(""); setNewProcessing("");
