@@ -94,6 +94,53 @@ export type Database = {
           },
         ]
       }
+      borrowing_reminders: {
+        Row: {
+          borrowing_id: string
+          created_at: string
+          due_day: number
+          emi_amount: number | null
+          end_date: string | null
+          id: string
+          is_active: boolean
+          notes: string | null
+          reminder_type: string
+          start_date: string | null
+        }
+        Insert: {
+          borrowing_id: string
+          created_at?: string
+          due_day?: number
+          emi_amount?: number | null
+          end_date?: string | null
+          id?: string
+          is_active?: boolean
+          notes?: string | null
+          reminder_type?: string
+          start_date?: string | null
+        }
+        Update: {
+          borrowing_id?: string
+          created_at?: string
+          due_day?: number
+          emi_amount?: number | null
+          end_date?: string | null
+          id?: string
+          is_active?: boolean
+          notes?: string | null
+          reminder_type?: string
+          start_date?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "borrowing_reminders_borrowing_id_fkey"
+            columns: ["borrowing_id"]
+            isOneToOne: false
+            referencedRelation: "borrowings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       borrowings: {
         Row: {
           bank_charges: number | null
