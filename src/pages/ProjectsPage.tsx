@@ -25,6 +25,7 @@ const fmt = (n: number) => {
 const statuses = ["Not Started", "In Progress", "On Hold", "Completed"];
 
 export default function ProjectsPage() {
+  const { canEdit } = useAuth();
   const [projects, setProjects] = useState<Tables<"projects">[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
