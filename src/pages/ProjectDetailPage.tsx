@@ -74,7 +74,7 @@ export default function ProjectDetailPage() {
   const fetchData = async () => {
     if (!id) return;
     setLoading(true);
-    const [{ data: proj }, { data: exp }, { data: pay }, { data: rentData }, { data: rpData }, { data: wl }, { data: wli }, { data: ledger }] = await Promise.all([
+    const [{ data: proj }, { data: exp }, { data: pay }, { data: rentData }, { data: rpData }, { data: wl }, { data: wli }, { data: ledger }, { data: faData }, { data: intData }] = await Promise.all([
       supabase.from("projects").select("*").eq("id", id).single(),
       supabase.from("expenses").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("payments").select("*").eq("project_id", id).order("date", { ascending: false }),
@@ -82,11 +82,16 @@ export default function ProjectDetailPage() {
       supabase.from("rental_payments").select("*"),
       supabase.from("work_logs").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("work_log_images").select("*"),
-      supabase.from("ledger_entries").select("transaction_type, debit_account, amount").eq("project_id", id),
+      supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, description, date, reference_module").eq("project_id", id).order("date", { ascending: false }),
+      supabase.from("fund_allocations").select("*, borrowings(lender, type, monthly_rate)").eq("project_id", id).order("date", { ascending: false }),
+      supabase.from("interest_entries").select("*, borrowings(lender)").eq("project_id", id).order("period_end", { ascending: false }),
     ]);
     setProject(proj);
     setExpenses(exp || []);
     setPayments(pay || []);
+    setFundAllocDetails(faData || []);
+    setInterestDetails(intData || []);
+    setLedgerEntries(ledger || []);
 
     const rpByRental = (rpData || []).reduce<Record<string, Tables<"rental_payments">[]>>((acc, rp) => {
       (acc[rp.rental_id] = acc[rp.rental_id] || []).push(rp);
@@ -104,19 +109,25 @@ export default function ProjectDetailPage() {
     }, {});
     setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
 
-    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0 };
+    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0, fundAllocated: 0, processingCharges: 0, bankCharges: 0, penaltyCharges: 0 };
     (ledger || []).forEach(e => {
       const amt = e.amount || 0;
       switch (e.transaction_type) {
         case "Client Bill": ls.totalBilled += amt; break;
         case "Retention Deduction": ls.totalBilled += amt; ls.retentionHeld += amt; break;
-        case "Expense": ls.expenses += amt; break;
+        case "Expense":
+          ls.expenses += amt;
+          if (e.debit_account === "Processing Charge Expense") ls.processingCharges += amt;
+          else if (e.debit_account === "Bank Charges Expense") ls.bankCharges += amt;
+          else if (e.debit_account === "Penalty Expense") ls.penaltyCharges += amt;
+          break;
         case "Vendor Payment": ls.vendorPayments += amt; break;
         case "Borrowing": case "Credit Card Withdrawal":
           if (e.debit_account !== "Cash Account") ls.borrowingCharges += amt; break;
         case "Borrowing Interest": ls.interest += amt; break;
         case "Client Payment": ls.clientPayments += amt; break;
         case "Retention Release": ls.retentionReleased += amt; break;
+        case "Fund Allocation": ls.fundAllocated += amt; break;
       }
     });
     setLedgerSummary(ls);
