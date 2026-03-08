@@ -18,9 +18,9 @@ Deno.serve(async (req) => {
 
   // 1. Create dummy users
   const dummyUsers = [
-    { email: "admin@contractflow.app", password: "Admin@123", full_name: "Rajesh Kumar", role: "admin" },
-    { email: "manager@contractflow.app", password: "Manager@123", full_name: "Priya Sharma", role: "manager" },
-    { email: "supervisor@contractflow.app", password: "Supervisor@123", full_name: "Amit Patel", role: "supervisor" },
+    { email: "admin@srconstructions.app", password: "Admin@123", full_name: "Rajesh Kumar", role: "admin" },
+    { email: "manager@srconstructions.app", password: "Manager@123", full_name: "Priya Sharma", role: "manager" },
+    { email: "supervisor@srconstructions.app", password: "Supervisor@123", full_name: "Amit Patel", role: "supervisor" },
   ];
 
   const createdUserIds: Record<string, string> = {};

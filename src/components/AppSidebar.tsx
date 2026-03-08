@@ -77,7 +77,7 @@ export function AppSidebar() {
         </div>
         {!collapsed && (
           <div>
-            <h1 className="text-sm font-bold text-sidebar-accent-foreground tracking-tight">ContractFlow</h1>
+            <h1 className="text-sm font-bold text-sidebar-accent-foreground tracking-tight">SR CONSTRUCTIONS</h1>
             <p className="text-[10px] text-sidebar-foreground uppercase tracking-widest">ERP System</p>
           </div>
         )}
