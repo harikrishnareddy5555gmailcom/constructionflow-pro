@@ -212,10 +212,24 @@ export default function BorrowingsPage() {
     }).select().single();
     if (error || !data) { toast.error("Failed to add borrowing"); return; }
     await postLedger(borrowingLedger(data));
+    // Create reminder if enabled
+    if (newReminderEnabled && data) {
+      await supabase.from("borrowing_reminders").insert({
+        borrowing_id: data.id,
+        reminder_type: newReminderType,
+        due_day: Number(newDueDay) || 1,
+        emi_amount: Number(newEmiAmount) || 0,
+        start_date: newDate,
+        end_date: newReminderEndDate || null,
+        notes: `${newReminderType === "emi" ? "EMI" : newReminderType === "credit_card_due" ? "Credit Card Due" : "Repayment"} for ${newLender}`,
+        is_active: true,
+      });
+    }
     toast.success("Borrowing added");
     setAddOpen(false);
     setNewLender(""); setNewAmount(""); setNewRate(""); setNewProcessing("");
     setNewBankCharges(""); setNewPenalty(""); setNewNotes(""); setNewProjectId("");
+    setNewReminderEnabled(false); setNewReminderType("emi"); setNewDueDay("1"); setNewEmiAmount(""); setNewReminderEndDate("");
     fetchData();
   };
 
