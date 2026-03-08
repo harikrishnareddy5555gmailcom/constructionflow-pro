@@ -41,7 +41,10 @@ export default function ProjectDetailPage() {
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [ledgerSummary, setLedgerSummary] = useState({ totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0 });
+  const [ledgerSummary, setLedgerSummary] = useState({ totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0, fundAllocated: 0, processingCharges: 0, bankCharges: 0, penaltyCharges: 0 });
+  const [fundAllocDetails, setFundAllocDetails] = useState<any[]>([]);
+  const [interestDetails, setInterestDetails] = useState<any[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [selectedRental, setSelectedRental] = useState<EquipmentRental | null>(null);
 
   // Work log form
