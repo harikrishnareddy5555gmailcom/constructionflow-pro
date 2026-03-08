@@ -68,6 +68,7 @@ export default function VendorsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       <div className="relative max-w-sm">
