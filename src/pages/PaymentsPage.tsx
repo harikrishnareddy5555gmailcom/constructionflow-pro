@@ -112,6 +112,7 @@ export default function PaymentsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>

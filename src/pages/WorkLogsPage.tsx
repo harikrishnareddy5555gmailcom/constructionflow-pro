@@ -21,6 +21,7 @@ type WorkLog = Tables<"work_logs"> & {
 };
 
 export default function WorkLogsPage() {
+  const { canEdit } = useAuth();
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImages, setSelectedImages] = useState<string[] | null>(null);

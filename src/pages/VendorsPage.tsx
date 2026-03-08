@@ -52,6 +52,7 @@ export default function VendorsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Vendors" description="Manage contractors and suppliers">
+        {canEdit && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> Add Vendor</Button>

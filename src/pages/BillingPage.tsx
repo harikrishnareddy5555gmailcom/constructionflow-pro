@@ -132,6 +132,7 @@ export default function BillingPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {loading ? (

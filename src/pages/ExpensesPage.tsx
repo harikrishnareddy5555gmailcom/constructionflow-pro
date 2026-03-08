@@ -107,6 +107,7 @@ export default function ExpensesPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       <div className="relative max-w-sm">

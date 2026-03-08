@@ -15,6 +15,7 @@ import { useAuth } from "@/components/AuthProvider";
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function ProfitSharingPage() {
+  const { canAdmin } = useAuth();
   const [partners, setPartners] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [shares, setShares] = useState<any[]>([]);

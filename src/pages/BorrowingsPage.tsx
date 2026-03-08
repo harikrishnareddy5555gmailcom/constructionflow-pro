@@ -60,6 +60,7 @@ const enrichBorrowing = (b: BorrowingRow, repayments: RepaymentRow[]): Borrowing
 };
 
 export default function BorrowingsPage() {
+  const { canAdmin } = useAuth();
   const [borrowings, setBorrowings] = useState<BorrowingWithRepayments[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBorrowing, setSelectedBorrowing] = useState<BorrowingWithRepayments | null>(null);
