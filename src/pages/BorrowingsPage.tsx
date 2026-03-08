@@ -380,6 +380,44 @@ export default function BorrowingsPage() {
                   </div>
                   <div className="space-y-1.5"><Label>Borrow Date</Label><Input type="date" value={newDate} onChange={e => setNewDate(e.target.value)} /></div>
                   <div className="space-y-1.5"><Label>Notes</Label><Input placeholder="Optional notes" value={newNotes} onChange={e => setNewNotes(e.target.value)} /></div>
+                  
+                  {/* ─── Reminder / Due Date Section ─── */}
+                  <Separator />
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <input type="checkbox" id="reminder-toggle" checked={newReminderEnabled} onChange={e => setNewReminderEnabled(e.target.checked)} className="rounded border-input" />
+                      <Label htmlFor="reminder-toggle" className="text-sm font-medium cursor-pointer">Set Payment Reminder / Due Date</Label>
+                    </div>
+                    {newReminderEnabled && (
+                      <div className="space-y-3 pl-1 border-l-2 border-primary/20 ml-1 pb-1">
+                        <div className="space-y-1.5">
+                          <Label>Reminder Type</Label>
+                          <Select value={newReminderType} onValueChange={setNewReminderType}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="emi">EMI Payment</SelectItem>
+                              <SelectItem value="repayment">Loan Repayment</SelectItem>
+                              <SelectItem value="credit_card_due">Credit Card Due Date</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <Label>Due Day of Month</Label>
+                            <Input type="number" min="1" max="31" placeholder="5" value={newDueDay} onChange={e => setNewDueDay(e.target.value)} />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label>{newReminderType === "emi" ? "EMI Amount (₹)" : "Due Amount (₹)"}</Label>
+                            <Input type="number" placeholder="25000" value={newEmiAmount} onChange={e => setNewEmiAmount(e.target.value)} />
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>End Date (optional)</Label>
+                          <Input type="date" value={newReminderEndDate} onChange={e => setNewReminderEndDate(e.target.value)} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <Button className="w-full mt-2" onClick={handleAddBorrowing}>Add Borrowing</Button>
               </div>
