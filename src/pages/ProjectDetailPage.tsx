@@ -90,6 +90,20 @@ export default function ProjectDetailPage() {
       return acc;
     }, {});
     setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
+
+    // Calculate from ledger
+    const ls = { revenue: 0, expenses: 0, vendorPayments: 0, interest: 0, paymentsReceived: 0 };
+    (ledger || []).forEach(e => {
+      const amt = e.amount || 0;
+      switch (e.transaction_type) {
+        case "Client Bill": case "Retention Deduction": ls.revenue += amt; break;
+        case "Expense": ls.expenses += amt; break;
+        case "Vendor Payment": ls.vendorPayments += amt; break;
+        case "Borrowing Interest": ls.interest += amt; break;
+        case "Client Payment": ls.paymentsReceived += amt; break;
+      }
+    });
+    setLedgerSummary(ls);
     setLoading(false);
   };
 
@@ -99,6 +113,7 @@ export default function ProjectDetailPage() {
   const totalPaymentsAmt = payments.reduce((s, p) => s + p.amount, 0);
   const totalRentalAdvance = rentals.reduce((s, r) => s + (r.advance_paid || 0), 0);
   const totalRentalPaid = rentals.reduce((s, r) => s + r.totalPaid, 0);
+  const projectProfit = ledgerSummary.revenue - ledgerSummary.expenses - ledgerSummary.vendorPayments - ledgerSummary.interest;
 
   const handleAddRental = async () => {
     if (!rName) { toast.error("Enter equipment name"); return; }
