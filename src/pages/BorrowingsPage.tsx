@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Plus, Landmark, TrendingDown, CreditCard as CreditCardIcon,
   HandCoins, Wallet, IndianRupee, ArrowDownRight, ArrowUpRight,
-  Calculator, Banknote, AlertTriangle, Receipt, FolderKanban, Send
+  Calculator, Banknote, AlertTriangle, Receipt, FolderKanban, Send, Trash2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
