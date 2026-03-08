@@ -480,7 +480,7 @@ export default function BorrowingsPage() {
 
                 {/* Charges */}
                 <div className="space-y-2">
-                  <h4 className="text-sm font-semibold">Charges (who bears this cost)</h4>
+                  <h4 className="text-sm font-semibold">Charges & Distribution</h4>
                   <div className="text-sm space-y-1.5">
                     <div className="flex justify-between px-2"><span className="text-muted-foreground">Processing Fee</span><span>{fmt(selectedBorrowing.processing_fee || 0)}</span></div>
                     <div className="flex justify-between px-2"><span className="text-muted-foreground">Bank Charges</span><span>{fmt(selectedBorrowing.bank_charges || 0)}</span></div>
@@ -488,6 +488,32 @@ export default function BorrowingsPage() {
                     <Separator />
                     <div className="flex justify-between px-2 font-semibold"><span>Total Charges</span><span className="text-warning">{fmt(selectedBorrowing.totalCharges)}</span></div>
                   </div>
+                  {selectedBorrowing.totalCharges > 0 && selectedBorrowing.allocations.length > 0 && (
+                    <div className="mt-2 p-2 rounded-lg bg-warning/5 text-xs space-y-1">
+                      <p className="font-semibold text-warning">Charge Distribution by Project:</p>
+                      {(() => {
+                        const chargesByProject: Record<string, { name: string; share: number }> = {};
+                        selectedBorrowing.allocations.forEach(a => {
+                          const prop = selectedBorrowing.borrowed_amount > 0 ? a.amount / selectedBorrowing.borrowed_amount : 0;
+                          const share = Math.round(selectedBorrowing.totalCharges * prop);
+                          if (!chargesByProject[a.project_id]) chargesByProject[a.project_id] = { name: a.projectName || "—", share: 0 };
+                          chargesByProject[a.project_id].share += share;
+                        });
+                        return Object.values(chargesByProject).map((d, i) => (
+                          <div key={i} className="flex justify-between px-1">
+                            <span>{d.name}</span>
+                            <span className="font-medium text-warning">{fmt(d.share)}</span>
+                          </div>
+                        ));
+                      })()}
+                      {selectedBorrowing.unallocated > 0 && (
+                        <div className="flex justify-between px-1 text-muted-foreground">
+                          <span>Unallocated ({(selectedBorrowing.unallocated / selectedBorrowing.borrowed_amount * 100).toFixed(0)}%)</span>
+                          <span>{fmt(Math.round(selectedBorrowing.totalCharges * (selectedBorrowing.unallocated / selectedBorrowing.borrowed_amount)))}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Key metrics */}
