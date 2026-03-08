@@ -673,9 +673,16 @@ export default function BorrowingsPage() {
                     </h4>
                     <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.interestEntries.map(i => (
-                        <div key={i.id} className="flex justify-between px-3 py-2 rounded-lg bg-warning/5 border border-warning/10 text-sm">
+                        <div key={i.id} className="flex justify-between items-center px-3 py-2 rounded-lg bg-warning/5 border border-warning/10 text-sm">
                           <span className="text-muted-foreground">{i.period_start} → {i.period_end}</span>
-                          <span className="font-medium text-warning">{fmt(i.amount)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-warning">{fmt(i.amount)}</span>
+                            {canAdmin && (
+                              <button onClick={() => setDeleteTarget({ type: "interest", id: i.id, label: `${fmt(i.amount)} interest (${i.period_start} → ${i.period_end})` })} className="text-destructive/50 hover:text-destructive transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
