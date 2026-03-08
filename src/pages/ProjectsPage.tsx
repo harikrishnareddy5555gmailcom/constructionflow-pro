@@ -25,7 +25,7 @@ const fmt = (n: number) => {
 const statuses = ["Not Started", "In Progress", "On Hold", "Completed"];
 
 export default function ProjectsPage() {
-  const { canEdit } = useAuth();
+  const { canAdmin, role, accessibleProjects } = useAuth();
   const [projects, setProjects] = useState<Tables<"projects">[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -42,11 +42,18 @@ export default function ProjectsPage() {
   const fetchData = async () => {
     setLoading(true);
     const { data } = await supabase.from("projects").select("*").order("created_at", { ascending: false });
-    setProjects(data || []);
+    let allProjects = data || [];
+    
+    // Filter by accessible projects for manager/supervisor
+    if (role !== "admin") {
+      allProjects = allProjects.filter(p => accessibleProjects.includes(p.id));
+    }
+    
+    setProjects(allProjects);
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [accessibleProjects, role]);
 
   const filtered = projects.filter((p) => {
     const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) || (p.client || "").toLowerCase().includes(search.toLowerCase());
@@ -74,8 +81,8 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Projects" description="Manage all construction projects">
-        {canEdit && (
+      <PageHeader title="Projects" description={role === "admin" ? "Manage all construction projects" : "Your assigned projects"}>
+        {canAdmin && (
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="w-4 h-4 mr-1" /> New Project</Button>
@@ -111,7 +118,6 @@ export default function ProjectsPage() {
         )}
       </PageHeader>
 
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -129,7 +135,9 @@ export default function ProjectsPage() {
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>
       ) : filtered.length === 0 ? (
-        <p className="text-center text-muted-foreground py-8">No projects found. Create your first project above.</p>
+        <p className="text-center text-muted-foreground py-8">
+          {role === "admin" ? "No projects found. Create your first project above." : "No projects assigned to you yet. Ask your admin to grant access."}
+        </p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((project) => (
@@ -148,10 +156,12 @@ export default function ProjectsPage() {
                         <span className="truncate">{project.location}</span>
                       </div>
                     )}
-                    <div className="flex items-center gap-2">
-                      <IndianRupee className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span className="font-medium text-foreground">{fmt(project.contract_value || 0)}</span>
-                    </div>
+                    {canAdmin && (
+                      <div className="flex items-center gap-2">
+                        <IndianRupee className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span className="font-medium text-foreground">{fmt(project.contract_value || 0)}</span>
+                      </div>
+                    )}
                     {(project.start_date || project.end_date) && (
                       <div className="flex items-center gap-2">
                         <Calendar className="w-3.5 h-3.5 flex-shrink-0" />

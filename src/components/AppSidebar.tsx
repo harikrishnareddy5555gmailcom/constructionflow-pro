@@ -13,25 +13,23 @@ interface NavItem {
   label: string;
   path: string;
   icon: React.ElementType;
-  /** Which roles can see this nav item. Omit = all roles */
   roles?: AppRole[];
 }
 
 const navItems: NavItem[] = [
-  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, roles: ["admin"] },
   { label: "Projects", path: "/projects", icon: FolderKanban },
   { label: "Work Logs", path: "/work-logs", icon: ClipboardList },
-  { label: "Expenses", path: "/expenses", icon: Receipt, roles: ["admin", "manager"] },
+  { label: "Expenses", path: "/expenses", icon: Receipt, roles: ["admin"] },
   { label: "Borrowings", path: "/borrowings", icon: Landmark, roles: ["admin"] },
-  { label: "Client Billing", path: "/billing", icon: FileText, roles: ["admin", "manager"] },
-  { label: "Payments", path: "/payments", icon: CreditCard, roles: ["admin", "manager"] },
-  { label: "Retention", path: "/retention", icon: ShieldCheck, roles: ["admin", "manager"] },
-  { label: "Vendors", path: "/vendors", icon: HardHat, roles: ["admin", "manager"] },
+  { label: "Client Billing", path: "/billing", icon: FileText, roles: ["admin"] },
+  { label: "Payments", path: "/payments", icon: CreditCard, roles: ["admin"] },
+  { label: "Retention", path: "/retention", icon: ShieldCheck, roles: ["admin"] },
+  { label: "Vendors", path: "/vendors", icon: HardHat, roles: ["admin"] },
   { label: "Profit Sharing", path: "/profit-sharing", icon: TrendingUp, roles: ["admin"] },
-  { label: "Reports", path: "/reports", icon: PieChart, roles: ["admin", "manager"] },
+  { label: "Reports", path: "/reports", icon: PieChart, roles: ["admin"] },
   { label: "Users", path: "/users", icon: Users2, roles: ["admin"] },
-  { label: "Permissions", path: "/permissions", icon: Lock, roles: ["admin"] },
-  { label: "Activity Log", path: "/activity-log", icon: Activity, roles: ["admin", "manager"] },
+  { label: "Activity Log", path: "/activity-log", icon: Activity, roles: ["admin"] },
   { label: "Settings", path: "/settings", icon: Settings, roles: ["admin"] },
 ];
 
@@ -51,17 +49,15 @@ export function AppSidebar() {
     .toUpperCase()
     .slice(0, 2);
 
-  const roleLabel = role === "admin" ? "Administrator" : role === "manager" ? "Manager" : "Viewer";
+  const roleLabel = role === "admin" ? "Administrator" : role === "manager" ? "Manager" : "Supervisor";
 
-  // Filter nav items by role
   const visibleNavItems = navItems.filter(item => {
-    if (!item.roles) return true; // visible to all
+    if (!item.roles) return true;
     return item.roles.includes(role);
   });
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full">
-      {/* Logo */}
       <div className="flex items-center gap-3 px-5 py-5 border-b border-sidebar-border">
         <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary">
           <Building2 className="w-5 h-5 text-primary-foreground" />
@@ -74,7 +70,6 @@ export function AppSidebar() {
         )}
       </div>
 
-      {/* Nav */}
       <nav className="flex-1 overflow-y-auto scrollbar-thin py-3 px-3 space-y-0.5">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
@@ -98,7 +93,6 @@ export function AppSidebar() {
         })}
       </nav>
 
-      {/* User + Logout */}
       {!collapsed && (
         <div className="border-t border-sidebar-border p-4">
           <div className="flex items-center justify-between">
@@ -126,7 +120,6 @@ export function AppSidebar() {
 
   return (
     <>
-      {/* Mobile toggle */}
       <button
         onClick={() => setMobileOpen(true)}
         className="fixed top-4 left-4 z-50 lg:hidden p-2 rounded-lg bg-card border shadow-sm"
@@ -134,14 +127,12 @@ export function AppSidebar() {
         <Menu className="w-5 h-5" />
       </button>
 
-      {/* Mobile overlay */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" onClick={() => setMobileOpen(false)}>
           <div className="absolute inset-0 bg-foreground/30 backdrop-blur-sm" />
         </div>
       )}
 
-      {/* Mobile sidebar */}
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-64 bg-sidebar transform transition-transform duration-200 lg:hidden",
@@ -157,7 +148,6 @@ export function AppSidebar() {
         <SidebarContent />
       </aside>
 
-      {/* Desktop sidebar */}
       <aside
         className={cn(
           "hidden lg:flex flex-col bg-sidebar border-r border-sidebar-border shrink-0 transition-all duration-200",
