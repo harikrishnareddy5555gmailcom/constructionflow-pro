@@ -207,6 +207,7 @@ export default function BorrowingsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {/* Cash-in-Hand Hero */}

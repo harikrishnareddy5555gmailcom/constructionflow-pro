@@ -161,6 +161,7 @@ export default function WorkLogsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        )}
       </PageHeader>
 
       {/* Hidden file input for image uploads */}
