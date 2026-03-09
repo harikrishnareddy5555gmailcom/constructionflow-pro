@@ -66,12 +66,18 @@ export default function ExpensesPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  // Get unique person names for filter
+  const personNames = [...new Set(expenses.map(e => e.added_by).filter(Boolean))];
+
   const filtered = expenses.filter(
-    (e) =>
-      (e.description || "").toLowerCase().includes(search.toLowerCase()) ||
-      (e.projectName || "").toLowerCase().includes(search.toLowerCase()) ||
-      (e.category || "").toLowerCase().includes(search.toLowerCase()) ||
-      (e.added_by || "").toLowerCase().includes(search.toLowerCase())
+    (e) => {
+      const matchesSearch = (e.description || "").toLowerCase().includes(search.toLowerCase()) ||
+        (e.projectName || "").toLowerCase().includes(search.toLowerCase()) ||
+        (e.category || "").toLowerCase().includes(search.toLowerCase()) ||
+        (e.added_by || "").toLowerCase().includes(search.toLowerCase());
+      const matchesPerson = filterPerson === "all" || e.added_by === filterPerson;
+      return matchesSearch && matchesPerson;
+    }
   );
 
   const handleAdd = async () => {
