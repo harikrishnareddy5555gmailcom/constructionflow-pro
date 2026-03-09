@@ -3,6 +3,7 @@ import { StatCard } from "@/components/StatCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { DataTable, StatusBadge } from "@/components/DataTable";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -58,7 +59,9 @@ export default function DashboardPage() {
   const [borrowingDetails, setBorrowingDetails] = useState<any[]>([]);
   const [fundAllocations, setFundAllocations] = useState<any[]>([]);
   const [reminders, setReminders] = useState<any[]>([]);
-  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number }>>({});
+  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number; expenses: number }>>({});
+  const [personTransactions, setPersonTransactions] = useState<{ name: string; type: string; amount: number; date: string; detail: string; direction: "in" | "out" }[]>([]);
+  const [showHistory, setShowHistory] = useState<string | null>(null);
   const [totals, setTotals] = useState({
     expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
     clientPayments: 0, retentionReleased: 0,
@@ -70,7 +73,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }, { data: expenses }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
@@ -79,18 +82,21 @@ export default function DashboardPage() {
         supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
         supabase.from("money_transfers").select("*"),
         supabase.from("payments").select("*").eq("status", "Received"),
+        supabase.from("expenses").select("*"),
       ]);
 
-      // Calculate person balances from borrowings + transfers
-      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number }> = {};
+      // Calculate person balances from borrowings + transfers + expenses
+      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number; expenses: number }> = {};
+      const txns: { name: string; type: string; amount: number; date: string; detail: string; direction: "in" | "out" }[] = [];
       const ensurePerson = (name: string) => {
         if (!name) return;
-        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0 };
+        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0, expenses: 0 };
       };
       (borr || []).forEach(b => {
         if (b.borrowed_by) {
           ensurePerson(b.borrowed_by);
           pb[b.borrowed_by].borrowed += b.borrowed_amount;
+          txns.push({ name: b.borrowed_by, type: "Borrowing", amount: b.borrowed_amount, date: b.borrow_date, detail: `From ${b.lender}`, direction: "in" });
         }
       });
       (transfers || []).forEach((t: any) => {
@@ -101,14 +107,27 @@ export default function DashboardPage() {
         }
         pb[t.from_person].given += t.amount;
         pb[t.to_person].received += t.amount;
+        txns.push({ name: t.from_person, type: "Transfer Out", amount: t.amount, date: t.date, detail: `To ${t.to_person}${t.purpose ? ` (${t.purpose})` : ""}`, direction: "out" });
+        txns.push({ name: t.to_person, type: "Transfer In", amount: t.amount, date: t.date, detail: `From ${t.from_person}${t.purpose ? ` (${t.purpose})` : ""}`, direction: "in" });
       });
-      // Add payment credits (bill amounts credited to person's account)
+      // Add payment credits
       (payments || []).forEach((p: any) => {
         if (p.received_by) {
           ensurePerson(p.received_by);
           pb[p.received_by].paymentCredits += p.amount || 0;
+          txns.push({ name: p.received_by, type: "Bill Payment", amount: p.amount, date: p.date || p.created_at?.split("T")[0], detail: `Bill ${p.bill_number || "—"}`, direction: "in" });
         }
       });
+      // Add expenses per person
+      (expenses || []).forEach((e: any) => {
+        if (e.added_by) {
+          ensurePerson(e.added_by);
+          pb[e.added_by].expenses += e.amount || 0;
+          txns.push({ name: e.added_by, type: "Expense", amount: e.amount, date: e.date, detail: e.description || e.category || "Expense", direction: "out" });
+        }
+      });
+      txns.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      setPersonTransactions(txns);
       setPersonBalances(pb);
 
       // Enrich reminders with borrowing info
@@ -380,7 +399,7 @@ export default function DashboardPage() {
           <CardContent className="pt-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {Object.entries(personBalances).map(([name, bal]) => {
-                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given;
+                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given - bal.expenses;
                 return (
                   <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
                     <div className="flex items-center gap-2">
@@ -388,6 +407,10 @@ export default function DashboardPage() {
                         {name.charAt(0).toUpperCase()}
                       </div>
                       <span className="font-semibold text-sm">{name}</span>
+                      <Button variant="ghost" size="sm" className="ml-auto text-[10px] h-6 px-2"
+                        onClick={() => setShowHistory(showHistory === name ? null : name)}>
+                        {showHistory === name ? "Hide" : "History"}
+                      </Button>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       {bal.paymentCredits > 0 && (
@@ -414,6 +437,12 @@ export default function DashboardPage() {
                           <p className="font-bold text-destructive">{fmt(bal.given)}</p>
                         </div>
                       )}
+                      {bal.expenses > 0 && (
+                        <div className="p-2 rounded-lg bg-destructive/5">
+                          <p className="text-muted-foreground text-[10px]">Expenses Spent</p>
+                          <p className="font-bold text-destructive">{fmt(bal.expenses)}</p>
+                        </div>
+                      )}
                       {bal.personal > 0 && (
                         <div className="p-2 rounded-lg bg-warning/5">
                           <p className="text-muted-foreground text-[10px]">Personal Use</p>
@@ -426,8 +455,31 @@ export default function DashboardPage() {
                         <span className="text-xs text-muted-foreground">Net Holding</span>
                         <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
                       </div>
-                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given</p>
+                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given − Expenses</p>
                     </div>
+
+                    {/* Transaction History */}
+                    {showHistory === name && (
+                      <div className="pt-2 border-t space-y-1 max-h-60 overflow-y-auto">
+                        <p className="text-[10px] font-semibold text-muted-foreground uppercase">Transaction History</p>
+                        {personTransactions.filter(t => t.name === name).map((t, i) => (
+                          <div key={i} className="flex items-center gap-2 py-1.5 px-2 rounded-lg bg-muted/30 text-xs">
+                            <div className={cn("w-1.5 h-1.5 rounded-full shrink-0", t.direction === "in" ? "bg-success" : "bg-destructive")} />
+                            <div className="flex-1 min-w-0">
+                              <span className="font-medium">{t.type}</span>
+                              <span className="text-muted-foreground ml-1 truncate">— {t.detail}</span>
+                            </div>
+                            <span className="text-[10px] text-muted-foreground shrink-0">{t.date}</span>
+                            <span className={cn("font-bold shrink-0", t.direction === "in" ? "text-success" : "text-destructive")}>
+                              {t.direction === "in" ? "+" : "−"}{fmt(t.amount)}
+                            </span>
+                          </div>
+                        ))}
+                        {personTransactions.filter(t => t.name === name).length === 0 && (
+                          <p className="text-xs text-muted-foreground text-center py-2">No transactions yet</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -494,12 +546,28 @@ export default function DashboardPage() {
               </div>
               <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
 
-              {/* Step 4: Current holdings */}
+              {/* Step 4: Expenses spent */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-destructive/5 border border-destructive/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Expenses Spent</p>
+                <p className="text-lg font-bold text-destructive mt-1">
+                  {fmt(Object.values(personBalances).reduce((s, b) => s + b.expenses, 0))}
+                </p>
+                <div className="flex justify-center gap-4 mt-2">
+                  {Object.entries(personBalances).filter(([_, b]) => b.expenses > 0).map(([name, b]) => (
+                    <Badge key={name} variant="outline" className="bg-destructive/10 text-destructive border-destructive/20">
+                      {name}: {fmt(b.expenses)}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
+
+              {/* Step 5: Current holdings */}
               <div className="w-full max-w-lg p-3 rounded-xl bg-accent/5 border border-accent/20 text-center">
-                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Current Net Holding</p>
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 5 — Current Net Holding</p>
                 <div className="flex justify-center gap-6 mt-2">
                   {Object.entries(personBalances).map(([name, b]) => {
-                    const holding = b.paymentCredits + b.borrowed + b.received - b.given;
+                    const holding = b.paymentCredits + b.borrowed + b.received - b.given - b.expenses;
                     return (
                       <div key={name} className="text-center">
                         <div className={cn("w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg mx-auto",
