@@ -716,7 +716,11 @@ export default function PartnerCapitalPage() {
                 <tbody>
                   {summaryRows.map(row => (
                     <tr key={row.id} className="border-b border-border/50">
-                      <td className="py-2.5 pr-4 font-medium">{row.name}</td>
+                      <td className="py-2.5 pr-4 font-medium">
+                        <button className="text-primary hover:underline cursor-pointer" onClick={() => navigate(`/partner-capital/${row.id}`)}>
+                          {row.name}
+                        </button>
+                      </td>
                       <td className="py-2.5 pr-4 text-right text-primary">{row.investedDisplay}</td>
                       <td className="py-2.5 pr-4 text-right text-destructive">{row.withdrawnDisplay}</td>
                       <td className="py-2.5 pr-4 text-right text-muted-foreground">{row.returnedDisplay}</td>
