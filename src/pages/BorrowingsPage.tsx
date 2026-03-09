@@ -550,7 +550,10 @@ export default function BorrowingsPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{b.lender}</p>
-                      <p className="text-xs text-muted-foreground truncate">{b.projectName || "General"}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {(b as any).borrowed_by ? `By: ${(b as any).borrowed_by} • ` : ""}
+                        {b.type === "credit-card" ? "Credit Card" : "Loan"} • {b.projectName || "General"}
+                      </p>
                     </div>
                   </div>
 
