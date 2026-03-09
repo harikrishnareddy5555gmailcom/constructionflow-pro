@@ -70,7 +70,7 @@ export default function PaymentsPage() {
     }
     toast.success("Payment recorded");
     setAddOpen(false);
-    setPBill(""); setPAmount(""); setPProjectId("");
+    setPBill(""); setPAmount(""); setPProjectId(""); setPReceivedBy("");
     fetchData();
   };
 
