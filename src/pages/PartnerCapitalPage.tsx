@@ -113,11 +113,24 @@ export default function PartnerCapitalPage() {
       });
       totalInterestCost = Math.round(totalInterestCost);
 
-      // Profit earned from profit shares
-      // We need ledger-based profit per project, but simplified here
+      // Profit earned: calculate from ledger per project, then apply partner share %
       const partnerShares = profitShares.filter((s: any) => s.partner_id === partner.id);
-      // For now, profit earned = 0 (will be calculated from ledger in a real scenario)
       let totalProfitEarned = 0;
+      partnerShares.forEach((share: any) => {
+        const pid = share.project_id;
+        // Revenue for this project
+        const revenue = ledgerEntries
+          .filter((e: any) => e.project_id === pid && (e.transaction_type === "Client Payment" || e.transaction_type === "Retention Release"))
+          .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        // Costs for this project
+        const costs = ledgerEntries
+          .filter((e: any) => e.project_id === pid && ["Expense", "Vendor Payment", "Borrowing Interest"].includes(e.transaction_type))
+          .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        const projectProfit = revenue - costs;
+        if (projectProfit > 0) {
+          totalProfitEarned += Math.round(projectProfit * (Number(share.share_percent) / 100));
+        }
+      });
 
       const currentBalance = totalInvested - totalWithdrawn - totalReturned;
 
