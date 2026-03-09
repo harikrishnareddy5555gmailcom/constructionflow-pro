@@ -22,7 +22,15 @@ const fmt = (n: number) => {
   return "₹" + n.toLocaleString("en-IN");
 };
 
-const statuses = ["Not Started", "In Progress", "On Hold", "Completed"];
+const statuses = ["Not Started", "Started", "In Progress", "On Hold", "Completed"];
+
+const statusColorMap: Record<string, string> = {
+  "Not Started": "bg-muted/60 border-muted",
+  "Started": "bg-blue-50 border-blue-200",
+  "In Progress": "bg-blue-50 border-blue-200",
+  "On Hold": "bg-yellow-50 border-yellow-200",
+  "Completed": "bg-green-50 border-green-200",
+};
 
 export default function ProjectsPage() {
   const { canAdmin, role, accessibleProjects } = useAuth();
@@ -38,17 +46,15 @@ export default function ProjectsPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [location, setLocation] = useState("");
+  const [notes, setNotes] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
     const { data } = await supabase.from("projects").select("*").order("created_at", { ascending: false });
     let allProjects = data || [];
-    
-    // Filter by accessible projects for manager/supervisor
     if (role !== "admin") {
       allProjects = allProjects.filter(p => accessibleProjects.includes(p.id));
     }
-    
     setProjects(allProjects);
     setLoading(false);
   };
@@ -71,11 +77,12 @@ export default function ProjectsPage() {
       start_date: startDate || null,
       end_date: endDate || null,
       location: location || null,
+      notes: notes || null,
     });
     if (error) { toast.error("Failed to add project"); return; }
     toast.success("Project added");
     setAddOpen(false);
-    setName(""); setClient(""); setContractValue(""); setLocation(""); setStartDate(""); setEndDate("");
+    setName(""); setClient(""); setContractValue(""); setLocation(""); setStartDate(""); setEndDate(""); setNotes("");
     fetchData();
   };
 
@@ -83,38 +90,54 @@ export default function ProjectsPage() {
     <div className="space-y-6">
       <PageHeader title="Projects" description={role === "admin" ? "Manage all construction projects" : "Your assigned projects"}>
         {canAdmin && (
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="w-4 h-4 mr-1" /> New Project</Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-lg">
-            <DialogHeader><DialogTitle>Create New Project</DialogTitle></DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-1.5"><Label>Project Name</Label><Input placeholder="Highway Bridge Section A" value={name} onChange={e => setName(e.target.value)} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Client</Label><Input placeholder="NHAI" value={client} onChange={e => setClient(e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>Contract Value (₹)</Label><Input type="number" placeholder="25000000" value={contractValue} onChange={e => setContractValue(e.target.value)} /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="w-4 h-4 mr-1" /> New Project</Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader><DialogTitle>Create New Project</DialogTitle></DialogHeader>
+              <div className="space-y-4 py-4">
                 <div className="space-y-1.5">
-                  <Label>Status</Label>
-                  <Select value={status} onValueChange={setStatus}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {statuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Label>Project Name <span className="text-destructive">*</span></Label>
+                  <Input placeholder="Highway Bridge Section A" value={name} onChange={e => setName(e.target.value)} />
                 </div>
-                <div className="space-y-1.5"><Label>Location</Label><Input placeholder="Mumbai" value={location} onChange={e => setLocation(e.target.value)} /></div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5"><Label>Client</Label><Input placeholder="NHAI" value={client} onChange={e => setClient(e.target.value)} /></div>
+                  <div className="space-y-1.5"><Label>Contract Value (₹)</Label><Input type="number" placeholder="25000000" value={contractValue} onChange={e => setContractValue(e.target.value)} /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Status</Label>
+                    <Select value={status} onValueChange={setStatus}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {statuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5"><Label>Location</Label><Input placeholder="Mumbai" value={location} onChange={e => setLocation(e.target.value)} /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Start Date</Label>
+                    <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="flex items-center gap-1">
+                      End Date
+                      <span className="text-[10px] text-muted-foreground font-normal">(optional)</span>
+                    </Label>
+                    <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Notes <span className="text-[10px] text-muted-foreground font-normal">(optional)</span></Label>
+                  <Input placeholder="Any remarks..." value={notes} onChange={e => setNotes(e.target.value)} />
+                </div>
+                <Button className="w-full" onClick={handleAdd}>Create Project</Button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Start Date</Label><Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>End Date</Label><Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} /></div>
-              </div>
-              <Button className="w-full" onClick={handleAdd}>Create Project</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+            </DialogContent>
+          </Dialog>
         )}
       </PageHeader>
 
@@ -124,7 +147,7 @@ export default function ProjectsPage() {
           <Input placeholder="Search projects..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger className="w-[180px]"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Status</SelectItem>
             {statuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -132,17 +155,33 @@ export default function ProjectsPage() {
         </Select>
       </div>
 
+      {/* Status summary */}
+      {projects.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {statuses.map(s => {
+            const count = projects.filter(p => p.status === s).length;
+            if (count === 0) return null;
+            return (
+              <button key={s} onClick={() => setStatusFilter(statusFilter === s ? "all" : s)}
+                className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-all ${statusColorMap[s] || "bg-muted/60 border-muted"} ${statusFilter === s ? "ring-2 ring-primary ring-offset-1" : ""}`}>
+                {s}: {count}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>
       ) : filtered.length === 0 ? (
         <p className="text-center text-muted-foreground py-8">
-          {role === "admin" ? "No projects found. Create your first project above." : "No projects assigned to you yet. Ask your admin to grant access."}
+          {role === "admin" ? "No projects found. Create your first project above." : "No projects assigned to you yet."}
         </p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((project) => (
             <Link key={project.id} to={`/projects/${project.id}`}>
-              <Card className="hover:shadow-md transition-shadow cursor-pointer animate-fade-in h-full">
+              <Card className={`hover:shadow-md transition-shadow cursor-pointer animate-fade-in h-full border ${statusColorMap[project.status || "Not Started"] || ""}`}>
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between mb-3 gap-2">
                     <h3 className="font-semibold text-sm leading-tight min-w-0 truncate">{project.name}</h3>
@@ -162,12 +201,13 @@ export default function ProjectsPage() {
                         <span className="font-medium text-foreground">{fmt(project.contract_value || 0)}</span>
                       </div>
                     )}
-                    {(project.start_date || project.end_date) && (
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>{project.start_date || "—"} → {project.end_date || "—"}</span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>
+                        {project.start_date || "—"}
+                        {project.end_date ? ` → ${project.end_date}` : " (ongoing)"}
+                      </span>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

@@ -10,7 +10,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, ArrowRight, Wallet, Send, Users, Trash2, IndianRupee, ArrowDownRight, ArrowUpRight } from "lucide-react";
+import {
+  Plus, ArrowRight, Wallet, Send, Users, Trash2, User,
+  ShoppingBag, Home, Utensils, Car, Banknote
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,6 +35,7 @@ interface Transfer {
   project_id: string | null;
   notes: string | null;
   created_at: string;
+  added_by: string | null;
   projectName?: string;
 }
 
@@ -40,6 +44,7 @@ interface PersonBalance {
   received: number;
   sent: number;
   balance: number;
+  personalSpend: number;
   transactions: Transfer[];
 }
 
@@ -57,8 +62,17 @@ function transferLedger(t: { id: string; date: string; project_id?: string | nul
   }];
 }
 
+const purposeIcons: Record<string, React.ElementType> = {
+  "Personal Use": Home,
+  "Food/Refreshments": Utensils,
+  "Material Purchase": ShoppingBag,
+  "Labour Payment": Users,
+  "Vehicle/Transport": Car,
+  "Repayment to Person": Banknote,
+};
+
 export default function MoneyTransfersPage() {
-  const { canAdmin } = useAuth();
+  const { canAdmin, profileName } = useAuth();
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,7 +110,7 @@ export default function MoneyTransfersPage() {
   const personBalances = useMemo(() => {
     const map: Record<string, PersonBalance> = {};
     const ensure = (name: string) => {
-      if (!map[name]) map[name] = { name, received: 0, sent: 0, balance: 0, transactions: [] };
+      if (!map[name]) map[name] = { name, received: 0, sent: 0, balance: 0, personalSpend: 0, transactions: [] };
     };
     transfers.forEach(t => {
       ensure(t.from_person);
@@ -107,6 +121,10 @@ export default function MoneyTransfersPage() {
       map[t.to_person].received += t.amount;
       map[t.to_person].balance += t.amount;
       map[t.to_person].transactions.push(t);
+      // Track personal use
+      if (t.purpose === "Personal Use") {
+        map[t.from_person].personalSpend += t.amount;
+      }
     });
     return Object.values(map).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
   }, [transfers]);
@@ -123,14 +141,24 @@ export default function MoneyTransfersPage() {
   }, [transfers, filterPerson]);
 
   const purposeOptions = [
-    "Transfer", "Site Payment", "Material Purchase", "Labour Payment",
-    "Equipment Hire", "Fuel", "Food/Refreshments", "Repayment to Person", "Other"
+    "Transfer",
+    "Personal Use",
+    "Site Payment",
+    "Material Purchase",
+    "Labour Payment",
+    "Equipment Hire",
+    "Vehicle/Transport",
+    "Fuel",
+    "Food/Refreshments",
+    "Repayment to Person",
+    "Other",
   ];
 
   const typeOptions = [
     { value: "person_to_person", label: "Person → Person" },
     { value: "to_site", label: "Direct Site Payment" },
     { value: "to_vendor", label: "Payment to Vendor/Worker" },
+    { value: "personal_use", label: "Personal Use (Own expense)" },
     { value: "reimbursement", label: "Reimbursement" },
   ];
 
@@ -138,16 +166,18 @@ export default function MoneyTransfersPage() {
     if (!fromPerson.trim() || !toPerson.trim() || !amount || Number(amount) <= 0) {
       toast.error("Fill sender, receiver and amount"); return;
     }
+    const actualType = purpose === "Personal Use" ? "personal_use" : transferType;
     const { data, error } = await supabase.from("money_transfers").insert({
       from_person: fromPerson.trim(),
       to_person: toPerson.trim(),
       amount: Number(amount),
       date,
       purpose,
-      transfer_type: transferType,
+      transfer_type: actualType,
       project_id: projectId || null,
       notes: notes || null,
-    }).select().single();
+      added_by: profileName || "Unknown",
+    } as any).select().single();
     if (error || !data) { toast.error("Failed to record transfer"); return; }
     await postLedger(transferLedger(data));
     toast.success(`${fmt(Number(amount))} transfer recorded: ${fromPerson} → ${toPerson}`);
@@ -167,7 +197,7 @@ export default function MoneyTransfersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Money Transfers" description="Track person-to-person money flow, site payments & cash balances">
+      <PageHeader title="Money Transfers" description="Track person-to-person money flow, site payments, personal use & cash balances">
         {canAdmin && (
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <DialogTrigger asChild>
@@ -176,6 +206,10 @@ export default function MoneyTransfersPage() {
             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Record Money Transfer</DialogTitle></DialogHeader>
               <div className="grid gap-4 py-4">
+                <div className="flex items-center gap-2 p-2 rounded-lg bg-primary/5 border border-primary/20">
+                  <User className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-medium">Recording as: <span className="text-primary">{profileName || "You"}</span></span>
+                </div>
                 <div className="space-y-1.5">
                   <Label>Transfer Type</Label>
                   <Select value={transferType} onValueChange={setTransferType}>
@@ -198,6 +232,11 @@ export default function MoneyTransfersPage() {
                 <datalist id="persons-list">
                   {allPersons.map(p => <option key={p} value={p} />)}
                 </datalist>
+                {transferType === "personal_use" && (
+                  <div className="p-3 rounded-lg bg-orange-50 border border-orange-200 text-xs text-orange-700">
+                    💡 Personal Use: Use "From" as the person spending, "To" as themselves or "Personal" to track personal expenses
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Amount (₹)</Label>
@@ -210,7 +249,10 @@ export default function MoneyTransfersPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Purpose</Label>
-                  <Select value={purpose} onValueChange={setPurpose}>
+                  <Select value={purpose} onValueChange={p => {
+                    setPurpose(p);
+                    if (p === "Personal Use") setTransferType("personal_use");
+                  }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {purposeOptions.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
@@ -255,21 +297,25 @@ export default function MoneyTransfersPage() {
               {personBalances.map(p => (
                 <Card key={p.name} className={cn(
                   "transition-all",
-                  p.balance > 0 ? "border-success/30" : p.balance < 0 ? "border-warning/30" : ""
+                  p.balance > 0 ? "border-success/30 bg-success/5" :
+                  p.balance < 0 ? "border-destructive/20 bg-destructive/5" : ""
                 )}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
+                        <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
                           {p.name.slice(0, 2).toUpperCase()}
                         </div>
-                        <span className="font-semibold">{p.name}</span>
+                        <div>
+                          <span className="font-bold text-base">{p.name}</span>
+                          <p className="text-[10px] text-muted-foreground">{p.transactions.length} transactions</p>
+                        </div>
                       </div>
                       <Badge variant={p.balance > 0 ? "default" : p.balance < 0 ? "destructive" : "secondary"} className="text-xs">
                         {p.balance > 0 ? "Holding" : p.balance < 0 ? "Gave" : "Settled"}
                       </Badge>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="grid grid-cols-3 gap-2 text-center mb-3">
                       <div>
                         <p className="text-[10px] text-muted-foreground uppercase">Received</p>
                         <p className="text-sm font-bold text-success">{fmt(p.received)}</p>
@@ -285,9 +331,12 @@ export default function MoneyTransfersPage() {
                         </p>
                       </div>
                     </div>
-                    <p className="text-[10px] text-muted-foreground text-center mt-2">
-                      {p.transactions.length} transactions
-                    </p>
+                    {p.personalSpend > 0 && (
+                      <div className="flex items-center justify-between p-2 rounded-lg bg-orange-50 border border-orange-200">
+                        <span className="text-[10px] text-orange-700 font-medium">Personal Use</span>
+                        <span className="text-xs font-bold text-orange-700">{fmt(p.personalSpend)}</span>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               ))}
@@ -312,41 +361,55 @@ export default function MoneyTransfersPage() {
             <p className="text-center text-muted-foreground py-8">No transfers found</p>
           ) : (
             <div className="space-y-2">
-              {filteredTransfers.map(t => (
-                <Card key={t.id} className="hover:shadow-sm transition-shadow">
-                  <CardContent className="p-3 sm:p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-primary/10 shrink-0">
-                        <Send className="w-4 h-4 text-primary" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-sm">{t.from_person}</span>
-                          <ArrowRight className="w-3 h-3 text-muted-foreground shrink-0" />
-                          <span className="font-medium text-sm">{t.to_person}</span>
-                          <Badge variant="outline" className="text-[10px]">{t.purpose}</Badge>
-                          {t.projectName && (
-                            <Badge variant="secondary" className="text-[10px]">{t.projectName}</Badge>
-                          )}
+              {filteredTransfers.map(t => {
+                const isPersonal = t.purpose === "Personal Use" || t.transfer_type === "personal_use";
+                const PurposeIcon = purposeIcons[t.purpose] || Send;
+                return (
+                  <Card key={t.id} className={cn("hover:shadow-sm transition-shadow", isPersonal && "border-orange-200 bg-orange-50/30")}>
+                    <CardContent className="p-3 sm:p-4">
+                      <div className="flex items-center gap-3">
+                        <div className={cn("p-2 rounded-lg shrink-0", isPersonal ? "bg-orange-100" : "bg-primary/10")}>
+                          <PurposeIcon className={cn("w-4 h-4", isPersonal ? "text-orange-600" : "text-primary")} />
                         </div>
-                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                          <span>{t.date}</span>
-                          {t.notes && <span>· {t.notes}</span>}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-sm">{t.from_person}</span>
+                            <ArrowRight className="w-3 h-3 text-muted-foreground shrink-0" />
+                            <span className="font-medium text-sm">{t.to_person}</span>
+                            <Badge variant={isPersonal ? "outline" : "outline"}
+                              className={cn("text-[10px]", isPersonal && "bg-orange-100 text-orange-700 border-orange-300")}>
+                              {t.purpose}
+                            </Badge>
+                            {t.projectName && (
+                              <Badge variant="secondary" className="text-[10px]">{t.projectName}</Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                            <span>{t.date}</span>
+                            {t.added_by && (
+                              <span className="flex items-center gap-1">
+                                <User className="w-2.5 h-2.5 text-primary" />
+                                <span className="text-primary font-medium">{t.added_by}</span>
+                              </span>
+                            )}
+                            {t.notes && <span>· {t.notes}</span>}
+                          </div>
                         </div>
+                        <div className="text-right shrink-0">
+                          <p className={cn("font-bold text-sm", isPersonal ? "text-orange-600" : "")}>{fmt(t.amount)}</p>
+                          {isPersonal && <p className="text-[10px] text-orange-500">Personal</p>}
+                        </div>
+                        {canAdmin && (
+                          <Button size="icon" variant="ghost" className="shrink-0 h-7 w-7"
+                            onClick={() => setDeleteTarget({ id: t.id, label: `${t.from_person} → ${t.to_person}` })}>
+                            <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                          </Button>
+                        )}
                       </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-bold text-sm">{fmt(t.amount)}</p>
-                      </div>
-                      {canAdmin && (
-                        <Button size="icon" variant="ghost" className="shrink-0 h-7 w-7"
-                          onClick={() => setDeleteTarget({ id: t.id, label: `${t.from_person} → ${t.to_person}` })}>
-                          <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           )}
         </TabsContent>
