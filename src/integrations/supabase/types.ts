@@ -143,6 +143,7 @@ export type Database = {
       }
       borrowings: {
         Row: {
+          added_by: string | null
           bank_charges: number | null
           borrow_date: string
           borrowed_amount: number
@@ -160,6 +161,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          added_by?: string | null
           bank_charges?: number | null
           borrow_date: string
           borrowed_amount?: number
@@ -177,6 +179,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          added_by?: string | null
           bank_charges?: number | null
           borrow_date?: string
           borrowed_amount?: number
@@ -399,31 +402,40 @@ export type Database = {
       }
       expenses: {
         Row: {
+          added_by: string | null
           amount: number
           category: string | null
           created_at: string
           date: string
           description: string | null
+          edited_at: string | null
+          edited_by: string | null
           id: string
           project_id: string | null
           updated_at: string
         }
         Insert: {
+          added_by?: string | null
           amount?: number
           category?: string | null
           created_at?: string
           date: string
           description?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           id?: string
           project_id?: string | null
           updated_at?: string
         }
         Update: {
+          added_by?: string | null
           amount?: number
           category?: string | null
           created_at?: string
           date?: string
           description?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           id?: string
           project_id?: string | null
           updated_at?: string
@@ -589,6 +601,7 @@ export type Database = {
       }
       money_transfers: {
         Row: {
+          added_by: string | null
           amount: number
           created_at: string
           date: string
@@ -601,6 +614,7 @@ export type Database = {
           transfer_type: string
         }
         Insert: {
+          added_by?: string | null
           amount?: number
           created_at?: string
           date: string
@@ -613,6 +627,7 @@ export type Database = {
           transfer_type?: string
         }
         Update: {
+          added_by?: string | null
           amount?: number
           created_at?: string
           date?: string
@@ -660,30 +675,39 @@ export type Database = {
       }
       payments: {
         Row: {
+          added_by: string | null
           amount: number
           bill_number: string | null
           created_at: string
           date: string | null
+          edited_at: string | null
+          edited_by: string | null
           id: string
           project_id: string | null
           status: string | null
           updated_at: string
         }
         Insert: {
+          added_by?: string | null
           amount?: number
           bill_number?: string | null
           created_at?: string
           date?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           id?: string
           project_id?: string | null
           status?: string | null
           updated_at?: string
         }
         Update: {
+          added_by?: string | null
           amount?: number
           bill_number?: string | null
           created_at?: string
           date?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           id?: string
           project_id?: string | null
           status?: string | null

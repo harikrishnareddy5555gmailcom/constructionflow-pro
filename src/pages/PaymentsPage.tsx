@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/PageHeader";
-import { DataTable, StatusBadge } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Pencil, CheckCircle } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Plus, Pencil, CheckCircle, User, Calendar, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientPaymentLedger, deleteLedgerByRef } from "@/lib/ledger";
@@ -16,7 +16,7 @@ import { useAuth } from "@/components/AuthProvider";
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function PaymentsPage() {
-  const { canAdmin, canEdit } = useAuth();
+  const { canAdmin, canEdit, profileName } = useAuth();
   const [payments, setPayments] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +31,6 @@ export default function PaymentsPage() {
   const [editPayment, setEditPayment] = useState<any | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
-  const [editNote, setEditNote] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
@@ -43,7 +42,6 @@ export default function PaymentsPage() {
     setPayments((pay || []).map(p => ({
       ...p,
       projectName: (proj || []).find(pr => pr.id === p.project_id)?.name || "—",
-      amountDisplay: fmt(p.amount),
     })));
     setLoading(false);
   };
@@ -58,19 +56,16 @@ export default function PaymentsPage() {
       amount: Number(pAmount),
       date: pDate,
       status: pStatus,
-    }).select().single();
+      added_by: profileName || "Unknown",
+    } as any).select().single();
     if (error || !data) { toast.error("Failed to record payment"); return; }
-
     if (pStatus === "Received") {
       await postLedger(clientPaymentLedger({
-        id: data.id,
-        date: data.date || pDate,
-        project_id: data.project_id,
-        amount: data.amount,
+        id: data.id, date: data.date || pDate,
+        project_id: data.project_id, amount: data.amount,
         bill_number: data.bill_number,
       }));
     }
-
     toast.success("Payment recorded");
     setAddOpen(false);
     setPBill(""); setPAmount(""); setPProjectId("");
@@ -81,113 +76,152 @@ export default function PaymentsPage() {
     setEditPayment(payment);
     setEditAmount(String(payment.amount));
     setEditDate(payment.date || new Date().toISOString().split("T")[0]);
-    setEditNote("");
   };
 
   const handleApprove = async () => {
     if (!editPayment) return;
     const actualAmount = Number(editAmount);
     if (!actualAmount || actualAmount <= 0) { toast.error("Enter actual received amount"); return; }
-
-    // Update payment with actual received amount and mark as Received
     const { error } = await supabase.from("payments")
-      .update({ amount: actualAmount, date: editDate, status: "Received" })
+      .update({
+        amount: actualAmount, date: editDate, status: "Received",
+        edited_by: profileName || "Unknown",
+        edited_at: new Date().toISOString(),
+      } as any)
       .eq("id", editPayment.id);
     if (error) { toast.error("Failed to update"); return; }
-
-    // Delete old ledger entries if any, then post new
     await deleteLedgerByRef("payments", editPayment.id);
     await postLedger(clientPaymentLedger({
-      id: editPayment.id,
-      date: editDate,
-      project_id: editPayment.project_id,
-      amount: actualAmount,
+      id: editPayment.id, date: editDate,
+      project_id: editPayment.project_id, amount: actualAmount,
       bill_number: editPayment.bill_number,
     }));
-
     toast.success(`Payment approved — ${fmt(actualAmount)} received`);
     setEditPayment(null);
     fetchData();
   };
 
+  const totalReceived = payments.filter(p => p.status === "Received").reduce((s, p) => s + (p.amount || 0), 0);
+  const totalPending = payments.filter(p => p.status === "Pending").reduce((s, p) => s + (p.amount || 0), 0);
+
   return (
     <div className="space-y-6">
       <PageHeader title="Payments" description="Track client payments received — approve pending payments from billing">
         {canEdit && (
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="w-4 h-4 mr-1" /> Record Payment</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Record Payment</DialogTitle></DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-1.5">
-                <Label>Project</Label>
-                <Select value={pProjectId} onValueChange={setPProjectId}>
-                  <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
-                  <SelectContent>
-                    {projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Bill #</Label><Input placeholder="BILL-001" value={pBill} onChange={e => setPBill(e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" value={pAmount} onChange={e => setPAmount(e.target.value)} /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Date</Label><Input type="date" value={pDate} onChange={e => setPDate(e.target.value)} /></div>
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="w-4 h-4 mr-1" /> Record Payment</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Record Payment</DialogTitle></DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="flex items-center gap-2 p-2 rounded-lg bg-primary/5 border border-primary/20">
+                  <User className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-medium">Adding as: <span className="text-primary">{profileName || "You"}</span></span>
+                </div>
                 <div className="space-y-1.5">
-                  <Label>Status</Label>
-                  <Select value={pStatus} onValueChange={setPStatus}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                  <Label>Project</Label>
+                  <Select value={pProjectId} onValueChange={setPProjectId}>
+                    <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Received">Received</SelectItem>
-                      <SelectItem value="Pending">Pending</SelectItem>
+                      {projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5"><Label>Bill #</Label><Input placeholder="BILL-001" value={pBill} onChange={e => setPBill(e.target.value)} /></div>
+                  <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" value={pAmount} onChange={e => setPAmount(e.target.value)} /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5"><Label>Date</Label><Input type="date" value={pDate} onChange={e => setPDate(e.target.value)} /></div>
+                  <div className="space-y-1.5">
+                    <Label>Status</Label>
+                    <Select value={pStatus} onValueChange={setPStatus}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Received">Received</SelectItem>
+                        <SelectItem value="Pending">Pending</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <Button className="w-full" onClick={handleAdd}>Record Payment</Button>
               </div>
-              <Button className="w-full" onClick={handleAdd}>Record Payment</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+            </DialogContent>
+          </Dialog>
         )}
       </PageHeader>
+
+      {/* Summary */}
+      <div className="grid grid-cols-2 gap-3">
+        <Card className="bg-success/5 border-success/20">
+          <CardContent className="p-4">
+            <p className="text-[10px] text-muted-foreground uppercase font-medium">Total Received</p>
+            <p className="text-xl font-bold text-success">{fmt(totalReceived)}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-warning/5 border-warning/20">
+          <CardContent className="p-4">
+            <p className="text-[10px] text-muted-foreground uppercase font-medium">Pending</p>
+            <p className="text-xl font-bold text-warning">{fmt(totalPending)}</p>
+          </CardContent>
+        </Card>
+      </div>
+
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Loading...</p>
+      ) : payments.length === 0 ? (
+        <p className="text-center text-muted-foreground py-8">No payments recorded yet.</p>
       ) : (
-        <DataTable
-          columns={[
-            { key: "bill_number", label: "Bill #" },
-            { key: "projectName", label: "Project" },
-            { key: "amountDisplay", label: "Amount" },
-            { key: "date", label: "Date" },
-            { key: "status", label: "Status", render: (item: any) => (
-              <div className="flex items-center gap-2">
-                <StatusBadge status={item.status === "Received" ? "Approved" : "Pending"} />
-                {item.status === "Pending" && (
-                  <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/20 animate-pulse">
-                    Awaiting Approval
-                  </Badge>
-                )}
-              </div>
-            )},
-            ...(canAdmin ? [{
-              key: "actions" as const, label: "Action", render: (item: any) => (
-                item.status === "Pending" ? (
-                  <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => openEdit(item)}>
-                    <Pencil className="w-3 h-3 mr-1" /> Edit & Approve
-                  </Button>
-                ) : (
-                  <span className="text-xs text-muted-foreground flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3 text-success" /> Approved
-                  </span>
-                )
-              )
-            }] : []),
-          ]}
-          data={payments}
-        />
+        <div className="space-y-2">
+          {payments.map(p => (
+            <Card key={p.id} className={`hover:shadow-sm transition-shadow ${p.status === "Pending" ? "border-warning/30" : ""}`}>
+              <CardContent className="p-3 sm:p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="font-medium text-sm">{p.bill_number || "No Bill #"}</span>
+                      <Badge variant={p.status === "Received" ? "default" : "outline"}
+                        className={`text-[10px] ${p.status === "Pending" ? "bg-warning/10 text-warning border-warning/30 animate-pulse" : "bg-success/10 text-success border-success/20"}`}>
+                        {p.status === "Received" ? <CheckCircle className="w-2.5 h-2.5 mr-1" /> : null}
+                        {p.status}
+                      </Badge>
+                      {p.projectName && p.projectName !== "—" && (
+                        <Badge variant="secondary" className="text-[10px]">{p.projectName}</Badge>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />{p.date || "—"}
+                      </span>
+                      {p.added_by && (
+                        <span className="flex items-center gap-1">
+                          <User className="w-3 h-3 text-primary" />
+                          <span className="text-primary font-medium">{p.added_by}</span>
+                        </span>
+                      )}
+                      {p.edited_by && (
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-warning" />
+                          <span className="text-warning">Approved by {p.edited_by}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold text-sm text-success">{fmt(p.amount)}</span>
+                    {canAdmin && p.status === "Pending" && (
+                      <Button size="sm" variant="outline" className="text-xs h-7"
+                        onClick={() => openEdit(p)}>
+                        <Pencil className="w-3 h-3 mr-1" /> Approve
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       )}
 
       {/* Edit & Approve Dialog */}
@@ -196,10 +230,17 @@ export default function PaymentsPage() {
           <DialogHeader><DialogTitle>Edit & Approve Payment</DialogTitle></DialogHeader>
           {editPayment && (
             <div className="space-y-4 py-4">
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-warning/5 border border-warning/20">
+                <Pencil className="w-4 h-4 text-warning" />
+                <span className="text-sm">Approving as: <span className="text-warning font-medium">{profileName || "You"}</span></span>
+              </div>
               <div className="p-3 rounded-lg bg-muted/50 space-y-1 text-sm">
                 <div className="flex justify-between"><span className="text-muted-foreground">Bill #</span><span className="font-medium">{editPayment.bill_number || "—"}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Project</span><span className="font-medium">{editPayment.projectName}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Expected Amount</span><span className="font-medium">{fmt(editPayment.amount)}</span></div>
+                {editPayment.added_by && (
+                  <div className="flex justify-between"><span className="text-muted-foreground">Added By</span><span className="font-medium text-primary">{editPayment.added_by}</span></div>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Actual Amount Received (₹)</Label>

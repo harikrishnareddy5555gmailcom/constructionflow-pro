@@ -10,6 +10,7 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   role: AppRole;
+  profileName: string;
   signOut: () => Promise<void>;
   /** Can create/edit data (admin + manager) */
   canEdit: boolean;
@@ -27,6 +28,7 @@ const AuthContext = createContext<AuthContextType>({
   session: null,
   loading: true,
   role: "supervisor",
+  profileName: "",
   signOut: async () => {},
   canEdit: false,
   canAdmin: false,
@@ -42,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<AppRole>("supervisor");
+  const [profileName, setProfileName] = useState("");
   const [accessibleProjects, setAccessibleProjects] = useState<string[]>([]);
   const navigate = useNavigate();
   const location = useLocation();
@@ -55,6 +58,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const r = (data?.role as AppRole) || "supervisor";
     setRole(r);
     return r;
+  };
+
+  const fetchProfile = async (userId: string) => {
+    const { data } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", userId)
+      .single();
+    if (data?.full_name) setProfileName(data.full_name);
   };
 
   const fetchAccess = async (userId: string) => {
@@ -81,10 +93,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTimeout(() => {
           fetchRole(session.user.id);
           fetchAccess(session.user.id);
+          fetchProfile(session.user.id);
         }, 0);
       } else {
         setRole("supervisor");
         setAccessibleProjects([]);
+        setProfileName("");
       }
 
       if (event === "SIGNED_OUT") {
@@ -98,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (session?.user) {
         fetchRole(session.user.id);
         fetchAccess(session.user.id);
+        fetchProfile(session.user.id);
       }
       setLoading(false);
     });
@@ -121,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isSupervisor = role === "supervisor";
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, role, signOut, canEdit, canAdmin, isSupervisor, accessibleProjects, refreshAccess }}>
+    <AuthContext.Provider value={{ user, session, loading, role, profileName, signOut, canEdit, canAdmin, isSupervisor, accessibleProjects, refreshAccess }}>
       {children}
     </AuthContext.Provider>
   );
