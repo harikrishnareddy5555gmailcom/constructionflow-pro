@@ -380,7 +380,7 @@ export default function DashboardPage() {
           <CardContent className="pt-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {Object.entries(personBalances).map(([name, bal]) => {
-                const holding = bal.borrowed + bal.received - bal.given;
+                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given;
                 return (
                   <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
                     <div className="flex items-center gap-2">
@@ -390,6 +390,12 @@ export default function DashboardPage() {
                       <span className="font-semibold text-sm">{name}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
+                      {bal.paymentCredits > 0 && (
+                        <div className="p-2 rounded-lg bg-accent/10 col-span-2">
+                          <p className="text-muted-foreground text-[10px]">Bill Payments Credited</p>
+                          <p className="font-bold text-accent-foreground">{fmt(bal.paymentCredits)}</p>
+                        </div>
+                      )}
                       {bal.borrowed > 0 && (
                         <div className="p-2 rounded-lg bg-muted/50">
                           <p className="text-muted-foreground text-[10px]">Borrowed</p>
@@ -398,7 +404,7 @@ export default function DashboardPage() {
                       )}
                       {bal.received > 0 && (
                         <div className="p-2 rounded-lg bg-success/5">
-                          <p className="text-muted-foreground text-[10px]">Received</p>
+                          <p className="text-muted-foreground text-[10px]">Received (Transfers)</p>
                           <p className="font-bold text-success">{fmt(bal.received)}</p>
                         </div>
                       )}
@@ -420,6 +426,7 @@ export default function DashboardPage() {
                         <span className="text-xs text-muted-foreground">Net Holding</span>
                         <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
                       </div>
+                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given</p>
                     </div>
                   </div>
                 );
