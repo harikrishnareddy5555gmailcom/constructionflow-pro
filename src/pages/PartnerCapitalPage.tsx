@@ -29,6 +29,7 @@ export default function PartnerCapitalPage() {
   const [returns, setReturns] = useState<any[]>([]);
   const [profitShares, setProfitShares] = useState<any[]>([]);
   const [interestEntries, setInterestEntries] = useState<any[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Contribution form
