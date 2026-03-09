@@ -33,6 +33,7 @@ export default function ExpensesPage() {
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [filterPerson, setFilterPerson] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [editExpense, setEditExpense] = useState<any | null>(null);
 
@@ -65,12 +66,18 @@ export default function ExpensesPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  // Get unique person names for filter
+  const personNames = [...new Set(expenses.map(e => e.added_by).filter(Boolean))];
+
   const filtered = expenses.filter(
-    (e) =>
-      (e.description || "").toLowerCase().includes(search.toLowerCase()) ||
-      (e.projectName || "").toLowerCase().includes(search.toLowerCase()) ||
-      (e.category || "").toLowerCase().includes(search.toLowerCase()) ||
-      (e.added_by || "").toLowerCase().includes(search.toLowerCase())
+    (e) => {
+      const matchesSearch = (e.description || "").toLowerCase().includes(search.toLowerCase()) ||
+        (e.projectName || "").toLowerCase().includes(search.toLowerCase()) ||
+        (e.category || "").toLowerCase().includes(search.toLowerCase()) ||
+        (e.added_by || "").toLowerCase().includes(search.toLowerCase());
+      const matchesPerson = filterPerson === "all" || e.added_by === filterPerson;
+      return matchesSearch && matchesPerson;
+    }
   );
 
   const handleAdd = async () => {
@@ -173,6 +180,20 @@ export default function ExpensesPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input placeholder="Search expenses, person, category..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+        {personNames.length > 0 && (
+          <Select value={filterPerson} onValueChange={setFilterPerson}>
+            <SelectTrigger className="w-[160px]">
+              <User className="w-3.5 h-3.5 mr-1.5" />
+              <SelectValue placeholder="All People" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All People</SelectItem>
+              {personNames.map(name => (
+                <SelectItem key={name} value={name}>{name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         {filtered.length > 0 && (
           <div className="text-sm text-muted-foreground">
             Total: <span className="font-bold text-foreground">{fmt(totalAmount)}</span> ({filtered.length} records)

@@ -19,6 +19,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { User } from "lucide-react";
 
 const projectStatusColors: Record<string, string> = {
   "In Progress": "hsl(200, 80%, 45%)",
@@ -57,6 +58,7 @@ export default function DashboardPage() {
   const [borrowingDetails, setBorrowingDetails] = useState<any[]>([]);
   const [fundAllocations, setFundAllocations] = useState<any[]>([]);
   const [reminders, setReminders] = useState<any[]>([]);
+  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number }>>({});
   const [totals, setTotals] = useState({
     expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
     clientPayments: 0, retentionReleased: 0,
@@ -68,14 +70,38 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
         supabase.from("fund_allocations").select("*"),
         supabase.from("interest_entries").select("*"),
         supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
+        supabase.from("money_transfers").select("*"),
       ]);
+
+      // Calculate person balances from borrowings + transfers
+      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number }> = {};
+      const ensurePerson = (name: string) => {
+        if (!name) return;
+        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0 };
+      };
+      (borr || []).forEach(b => {
+        if (b.borrowed_by) {
+          ensurePerson(b.borrowed_by);
+          pb[b.borrowed_by].borrowed += b.borrowed_amount;
+        }
+      });
+      (transfers || []).forEach((t: any) => {
+        ensurePerson(t.from_person);
+        ensurePerson(t.to_person);
+        if (t.purpose === "Personal Use") {
+          pb[t.to_person].personal += t.amount;
+        }
+        pb[t.from_person].given += t.amount;
+        pb[t.to_person].received += t.amount;
+      });
+      setPersonBalances(pb);
 
       // Enrich reminders with borrowing info
       if (rems && rems.length > 0) {
@@ -325,6 +351,66 @@ export default function DashboardPage() {
                           {status.variant === "destructive" && <AlertTriangle className="w-3 h-3 mr-1" />}
                           {status.label}
                         </Badge>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* PERSON BALANCES */}
+      {Object.keys(personBalances).length > 0 && (
+        <Card className="border-primary/20">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <User className="w-4 h-4 text-primary" /> Person Balances — Who Has How Much
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {Object.entries(personBalances).map(([name, bal]) => {
+                const holding = bal.borrowed + bal.received - bal.given;
+                return (
+                  <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
+                        {name.charAt(0).toUpperCase()}
+                      </div>
+                      <span className="font-semibold text-sm">{name}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {bal.borrowed > 0 && (
+                        <div className="p-2 rounded-lg bg-muted/50">
+                          <p className="text-muted-foreground text-[10px]">Borrowed</p>
+                          <p className="font-bold">{fmt(bal.borrowed)}</p>
+                        </div>
+                      )}
+                      {bal.received > 0 && (
+                        <div className="p-2 rounded-lg bg-success/5">
+                          <p className="text-muted-foreground text-[10px]">Received</p>
+                          <p className="font-bold text-success">{fmt(bal.received)}</p>
+                        </div>
+                      )}
+                      {bal.given > 0 && (
+                        <div className="p-2 rounded-lg bg-destructive/5">
+                          <p className="text-muted-foreground text-[10px]">Given Out</p>
+                          <p className="font-bold text-destructive">{fmt(bal.given)}</p>
+                        </div>
+                      )}
+                      {bal.personal > 0 && (
+                        <div className="p-2 rounded-lg bg-warning/5">
+                          <p className="text-muted-foreground text-[10px]">Personal Use</p>
+                          <p className="font-bold text-warning">{fmt(bal.personal)}</p>
+                        </div>
+                      )}
+                    </div>
+                    <div className="pt-1 border-t">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-muted-foreground">Net Holding</span>
+                        <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
                       </div>
                     </div>
                   </div>
