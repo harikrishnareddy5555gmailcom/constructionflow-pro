@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Pencil, CheckCircle, User, Calendar, Clock } from "lucide-react";
+import { Plus, Pencil, CheckCircle, User, Calendar, Clock, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientPaymentLedger, deleteLedgerByRef } from "@/lib/ledger";
