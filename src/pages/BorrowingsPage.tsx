@@ -211,7 +211,8 @@ export default function BorrowingsPage() {
       penalty_charges: Number(newPenalty) || 0, monthly_rate: Number(newRate) || 0,
       borrow_date: newDate, notes: newNotes || null,
       project_id: newProjectId || null,
-    }).select().single();
+      borrowed_by: newBorrowedBy || null,
+    } as any).select().single();
     if (error || !data) { toast.error("Failed to add borrowing"); return; }
     await postLedger(borrowingLedger(data));
     // Create reminder if enabled
