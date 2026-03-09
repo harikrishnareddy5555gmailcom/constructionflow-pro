@@ -32,6 +32,7 @@ export default function PaymentsPage() {
   const [editPayment, setEditPayment] = useState<any | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
+  const [editReceivedBy, setEditReceivedBy] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
@@ -78,6 +79,7 @@ export default function PaymentsPage() {
     setEditPayment(payment);
     setEditAmount(String(payment.amount));
     setEditDate(payment.date || new Date().toISOString().split("T")[0]);
+    setEditReceivedBy(payment.received_by || "");
   };
 
   const handleApprove = async () => {
@@ -87,6 +89,7 @@ export default function PaymentsPage() {
     const { error } = await supabase.from("payments")
       .update({
         amount: actualAmount, date: editDate, status: "Received",
+        received_by: editReceivedBy || null,
         edited_by: profileName || "Unknown",
         edited_at: new Date().toISOString(),
       } as any)
@@ -269,6 +272,16 @@ export default function PaymentsPage() {
                     {Number(editAmount) < editPayment.amount ? " less" : " more"} than expected
                   </p>
                 )}
+              </div>
+              <div className="space-y-1.5">
+                <Label>Credited To (Who received the money?)</Label>
+                <Select value={editReceivedBy} onValueChange={setEditReceivedBy}>
+                  <SelectTrigger><SelectValue placeholder="Select person" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Hari">Hari</SelectItem>
+                    <SelectItem value="Sudheer">Sudheer</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Received Date</Label>

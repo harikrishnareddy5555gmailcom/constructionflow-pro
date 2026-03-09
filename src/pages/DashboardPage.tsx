@@ -436,6 +436,89 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      {/* MONEY FLOW DIAGRAM — Visual overview */}
+      {Object.keys(personBalances).length > 0 && (
+        <Card className="border-accent/20">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <ArrowRight className="w-4 h-4 text-accent-foreground" /> Money Flow — Bill → Person → Transfers → Balance
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="flex flex-col items-center gap-3">
+              {/* Step 1: Bill Credited */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-success/5 border border-success/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 1 — Client Bill Payment Credited</p>
+                <p className="text-lg font-bold text-success mt-1">
+                  {fmt(Object.values(personBalances).reduce((s, b) => s + b.paymentCredits, 0))}
+                </p>
+                <div className="flex justify-center gap-4 mt-2">
+                  {Object.entries(personBalances).filter(([_, b]) => b.paymentCredits > 0).map(([name, b]) => (
+                    <Badge key={name} variant="outline" className="bg-success/10 text-success border-success/20">
+                      {name}: {fmt(b.paymentCredits)}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
+
+              {/* Step 2: Person Accounts */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 2 — Person Accounts (Credits + Borrowings)</p>
+                <div className="flex justify-center gap-4 mt-2">
+                  {Object.entries(personBalances).map(([name, b]) => (
+                    <div key={name} className="text-center">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold mx-auto">
+                        {name.charAt(0)}
+                      </div>
+                      <p className="text-xs font-semibold mt-1">{name}</p>
+                      <p className="text-xs text-muted-foreground">{fmt(b.paymentCredits + b.borrowed)}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
+
+              {/* Step 3: Transfers between persons */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-warning/5 border border-warning/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 3 — Transfers Between Persons</p>
+                <div className="flex justify-center gap-4 mt-2 flex-wrap">
+                  {Object.entries(personBalances).filter(([_, b]) => b.given > 0 || b.received > 0).map(([name, b]) => (
+                    <div key={name} className="text-center">
+                      <p className="text-xs font-semibold">{name}</p>
+                      <p className="text-[10px] text-success">↓ Received: {fmt(b.received)}</p>
+                      <p className="text-[10px] text-destructive">↑ Given: {fmt(b.given)}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
+
+              {/* Step 4: Current holdings */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-accent/5 border border-accent/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Current Net Holding</p>
+                <div className="flex justify-center gap-6 mt-2">
+                  {Object.entries(personBalances).map(([name, b]) => {
+                    const holding = b.paymentCredits + b.borrowed + b.received - b.given;
+                    return (
+                      <div key={name} className="text-center">
+                        <div className={cn("w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg mx-auto",
+                          holding >= 0 ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
+                        )}>
+                          {name.charAt(0)}
+                        </div>
+                        <p className="text-xs font-semibold mt-1">{name}</p>
+                        <p className={cn("text-sm font-bold", holding >= 0 ? "text-success" : "text-destructive")}>{fmt(holding)}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* COMPLETE MONEY FLOW */}
       <Card>
         <CardHeader className="pb-3">
