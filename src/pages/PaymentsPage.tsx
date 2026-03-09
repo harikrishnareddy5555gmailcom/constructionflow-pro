@@ -274,6 +274,16 @@ export default function PaymentsPage() {
                 )}
               </div>
               <div className="space-y-1.5">
+                <Label>Credited To (Who received the money?)</Label>
+                <Select value={editReceivedBy} onValueChange={setEditReceivedBy}>
+                  <SelectTrigger><SelectValue placeholder="Select person" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Hari">Hari</SelectItem>
+                    <SelectItem value="Sudheer">Sudheer</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
                 <Label>Received Date</Label>
                 <Input type="date" value={editDate} onChange={e => setEditDate(e.target.value)} />
               </div>
