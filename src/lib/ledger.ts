@@ -66,19 +66,20 @@ export function expenseLedger(expense: { id: string; date: string; project_id?: 
 export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_amount: number; processing_fee?: number | null; bank_charges?: number | null; penalty_charges?: number | null; type: string; lender: string; project_id?: string | null }): LedgerEntry[] {
   const entries: LedgerEntry[] = [];
   const isCreditCard = b.type === "credit-card";
-  const liabilityAccount = isCreditCard ? "Credit Card Liability" : "Borrowing Liability";
+  const isPersonal = b.type === "personal";
+  const liabilityAccount = isCreditCard ? "Credit Card Liability" : isPersonal ? "Personal Borrowing Liability" : "Borrowing Liability";
 
   // Only record the cash inflow at borrowing level (no project — charges distributed via allocations)
   entries.push({
     date: b.borrow_date,
     project_id: null,
-    transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
+    transaction_type: isCreditCard ? "Credit Card Withdrawal" : isPersonal ? "Borrowing" : "Borrowing",
     reference_module: "borrowings",
     reference_id: b.id,
     debit_account: "Cash Account",
     credit_account: liabilityAccount,
     amount: b.borrowed_amount,
-    description: `${isCreditCard ? "Credit card" : "Loan"} from ${b.lender}`,
+    description: `${isCreditCard ? "Credit card" : isPersonal ? "Personal borrowing" : "Loan"} from ${b.lender}`,
   });
 
   // Charges are recorded at borrowing level (general) — they get proportionally attributed
@@ -120,7 +121,7 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
 }
 
 export function repaymentLedger(r: { id: string; date: string; amount: number; note?: string | null }, borrowingType: string): LedgerEntry[] {
-  const liabilityAccount = borrowingType === "credit-card" ? "Credit Card Liability" : "Borrowing Liability";
+  const liabilityAccount = borrowingType === "credit-card" ? "Credit Card Liability" : borrowingType === "personal" ? "Personal Borrowing Liability" : "Borrowing Liability";
   return [{
     date: r.date,
     transaction_type: "Borrowing Repayment",

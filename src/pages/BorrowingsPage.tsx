@@ -134,7 +134,7 @@ export default function BorrowingsPage() {
   const [intPeriodStart, setIntPeriodStart] = useState("");
   const [intPeriodEnd, setIntPeriodEnd] = useState(TODAY);
 
-  const [newType, setNewType] = useState<"loan" | "credit-card">("loan");
+  const [newType, setNewType] = useState<"loan" | "credit-card" | "personal">("loan");
   const [newLender, setNewLender] = useState("");
   const [newAmount, setNewAmount] = useState("");
   const [newRate, setNewRate] = useState("");
@@ -351,16 +351,17 @@ export default function BorrowingsPage() {
             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Add Borrowing</DialogTitle></DialogHeader>
               <div className="grid gap-4 py-4">
-                <Tabs value={newType} onValueChange={(v) => setNewType(v as "loan" | "credit-card")}>
+                <Tabs value={newType} onValueChange={(v) => setNewType(v as "loan" | "credit-card" | "personal")}>
                   <TabsList className="w-full">
-                    <TabsTrigger value="loan" className="flex-1">Bank / Personal Loan</TabsTrigger>
+                    <TabsTrigger value="loan" className="flex-1">Bank Loan</TabsTrigger>
                     <TabsTrigger value="credit-card" className="flex-1">Credit Card</TabsTrigger>
+                    <TabsTrigger value="personal" className="flex-1">Personal</TabsTrigger>
                   </TabsList>
                 </Tabs>
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <Label>{newType === "credit-card" ? "Credit Card Name" : "Lender Name"}</Label>
-                    <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
+                    <Label>{newType === "credit-card" ? "Credit Card Name" : newType === "personal" ? "Person Name" : "Bank / Lender Name"}</Label>
+                    <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : newType === "personal" ? "e.g. Ramesh" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Borrowed By (Person Name)</Label>

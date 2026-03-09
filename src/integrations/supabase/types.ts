@@ -587,6 +587,53 @@ export type Database = {
           },
         ]
       }
+      money_transfers: {
+        Row: {
+          amount: number
+          created_at: string
+          date: string
+          from_person: string
+          id: string
+          notes: string | null
+          project_id: string | null
+          purpose: string | null
+          to_person: string
+          transfer_type: string
+        }
+        Insert: {
+          amount?: number
+          created_at?: string
+          date: string
+          from_person: string
+          id?: string
+          notes?: string | null
+          project_id?: string | null
+          purpose?: string | null
+          to_person: string
+          transfer_type?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          date?: string
+          from_person?: string
+          id?: string
+          notes?: string | null
+          project_id?: string | null
+          purpose?: string | null
+          to_person?: string
+          transfer_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "money_transfers_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       partners: {
         Row: {
           created_at: string

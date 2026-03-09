@@ -4,7 +4,7 @@ import {
   LayoutDashboard, FolderKanban, ClipboardList, Receipt,
   Landmark, FileText, CreditCard, ShieldCheck, Users2,
   HardHat, TrendingUp, Settings, Activity, Lock, Menu, X,
-  Building2, PieChart, LogOut, Wallet
+  Building2, PieChart, LogOut, Wallet, Send
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type AppRole } from "@/components/AuthProvider";
@@ -23,6 +23,7 @@ const navItems: NavItem[] = [
   { label: "Work Logs", path: "/work-logs", icon: ClipboardList },
   { label: "Expenses", path: "/expenses", icon: Receipt, roles: ["admin"] },
   { label: "Borrowings", path: "/borrowings", icon: Landmark, roles: ["admin"] },
+  { label: "Money Transfers", path: "/money-transfers", icon: Send, roles: ["admin"] },
   { label: "Client Billing", path: "/billing", icon: FileText, roles: ["admin"] },
   { label: "Payments", path: "/payments", icon: CreditCard, roles: ["admin"] },
   { label: "Retention", path: "/retention", icon: ShieldCheck, roles: ["admin"] },

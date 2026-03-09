@@ -13,6 +13,7 @@ import ProjectsPage from "./pages/ProjectsPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ExpensesPage from "./pages/ExpensesPage";
 import BorrowingsPage from "./pages/BorrowingsPage";
+import MoneyTransfersPage from "./pages/MoneyTransfersPage";
 import BillingPage from "./pages/BillingPage";
 import PaymentsPage from "./pages/PaymentsPage";
 import RetentionPage from "./pages/RetentionPage";
@@ -57,6 +58,7 @@ const App = () => (
               <Route path="/retention" element={<RoleGuard allowedRoles={["admin"]}><RetentionPage /></RoleGuard>} />
               <Route path="/vendors" element={<RoleGuard allowedRoles={["admin"]}><VendorsPage /></RoleGuard>} />
               <Route path="/borrowings" element={<RoleGuard allowedRoles={["admin"]}><BorrowingsPage /></RoleGuard>} />
+              <Route path="/money-transfers" element={<RoleGuard allowedRoles={["admin"]}><MoneyTransfersPage /></RoleGuard>} />
               <Route path="/partner-capital" element={<RoleGuard allowedRoles={["admin"]}><PartnerCapitalPage /></RoleGuard>} />
               <Route path="/partner-capital/:id" element={<RoleGuard allowedRoles={["admin"]}><PartnerDetailPage /></RoleGuard>} />
               <Route path="/profit-sharing" element={<RoleGuard allowedRoles={["admin"]}><ProfitSharingPage /></RoleGuard>} />
