@@ -32,6 +32,7 @@ export default function PaymentsPage() {
   const [editPayment, setEditPayment] = useState<any | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
+  const [editReceivedBy, setEditReceivedBy] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
