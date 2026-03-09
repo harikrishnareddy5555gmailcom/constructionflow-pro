@@ -445,9 +445,9 @@ export default function PartnerCapitalPage() {
                   {summaryRows.map(row => (
                     <tr key={row.id} className="border-b border-border/50">
                       <td className="py-2.5 pr-4 font-medium">{row.name}</td>
-                      <td className="py-2.5 pr-4 text-right text-emerald-600">{row.investedDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-orange-600">{row.withdrawnDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-blue-600">{row.returnedDisplay}</td>
+                      <td className="py-2.5 pr-4 text-right text-primary">{row.investedDisplay}</td>
+                      <td className="py-2.5 pr-4 text-right text-destructive">{row.withdrawnDisplay}</td>
+                      <td className="py-2.5 pr-4 text-right text-muted-foreground">{row.returnedDisplay}</td>
                       <td className="py-2.5 pr-4 text-right text-destructive">{row.interestDisplay}</td>
                       <td className="py-2.5 pr-4 text-right text-primary">{row.profitDisplay}</td>
                       <td className="py-2.5 text-right font-semibold">{row.balanceDisplay}</td>
