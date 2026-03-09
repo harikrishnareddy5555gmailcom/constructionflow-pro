@@ -73,7 +73,7 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
   entries.push({
     date: b.borrow_date,
     project_id: null,
-    transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
+    transaction_type: isCreditCard ? "Credit Card Withdrawal" : isPersonal ? "Borrowing" : "Borrowing",
     reference_module: "borrowings",
     reference_id: b.id,
     debit_account: "Cash Account",
