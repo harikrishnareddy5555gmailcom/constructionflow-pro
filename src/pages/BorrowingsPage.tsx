@@ -212,6 +212,7 @@ export default function BorrowingsPage() {
       borrow_date: newDate, notes: newNotes || null,
       project_id: newProjectId || null,
       borrowed_by: newBorrowedBy || null,
+      added_by: profileName || null,
     } as any).select().single();
     if (error || !data) { toast.error("Failed to add borrowing"); return; }
     await postLedger(borrowingLedger(data));
