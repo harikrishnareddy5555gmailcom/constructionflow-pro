@@ -161,7 +161,7 @@ export default function PartnerCapitalPage() {
     const amount = Number(cAmount);
     const partnerName = getName(cPartnerId, partners);
 
-    const { error } = await supabase.from("capital_contributions" as any).insert({
+    const { data: inserted, error } = await supabase.from("capital_contributions" as any).insert({
       partner_id: cPartnerId,
       project_id: cProjectId || null,
       amount,
@@ -169,10 +169,10 @@ export default function PartnerCapitalPage() {
       interest_rate: Number(cInterestRate) || 0,
       date: cDate,
       notes: cNotes || null,
-    });
+    }).select().single();
     if (error) { toast.error("Failed to record contribution"); return; }
 
-    // Create ledger entry
+    // Create ledger entry with reference_id
     await createLedgerEntry({
       date: cDate,
       transaction_type: "Capital Contribution",
@@ -180,13 +180,15 @@ export default function PartnerCapitalPage() {
       credit_account: `${partnerName} Capital Account`,
       amount,
       description: `Capital contribution by ${partnerName} via ${cSource}`,
-      reference_module: "capital",
+      reference_module: "capital_contributions",
+      reference_id: inserted?.id,
       project_id: cProjectId || null,
     });
 
     toast.success("Capital contribution recorded");
     setContribOpen(false);
     setCPartnerId(""); setCProjectId(""); setCAmount(""); setCSource("Cash"); setCInterestRate(""); setCNotes("");
+    setCDate(new Date().toISOString().split("T")[0]);
     fetchData();
   };
 
