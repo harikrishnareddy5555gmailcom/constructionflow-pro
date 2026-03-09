@@ -72,7 +72,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }, { data: expenses }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
@@ -81,18 +81,21 @@ export default function DashboardPage() {
         supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
         supabase.from("money_transfers").select("*"),
         supabase.from("payments").select("*").eq("status", "Received"),
+        supabase.from("expenses").select("*"),
       ]);
 
-      // Calculate person balances from borrowings + transfers
-      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number }> = {};
+      // Calculate person balances from borrowings + transfers + expenses
+      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number; expenses: number }> = {};
+      const txns: { name: string; type: string; amount: number; date: string; detail: string; direction: "in" | "out" }[] = [];
       const ensurePerson = (name: string) => {
         if (!name) return;
-        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0 };
+        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0, expenses: 0 };
       };
       (borr || []).forEach(b => {
         if (b.borrowed_by) {
           ensurePerson(b.borrowed_by);
           pb[b.borrowed_by].borrowed += b.borrowed_amount;
+          txns.push({ name: b.borrowed_by, type: "Borrowing", amount: b.borrowed_amount, date: b.borrow_date, detail: `From ${b.lender}`, direction: "in" });
         }
       });
       (transfers || []).forEach((t: any) => {
@@ -103,14 +106,27 @@ export default function DashboardPage() {
         }
         pb[t.from_person].given += t.amount;
         pb[t.to_person].received += t.amount;
+        txns.push({ name: t.from_person, type: "Transfer Out", amount: t.amount, date: t.date, detail: `To ${t.to_person}${t.purpose ? ` (${t.purpose})` : ""}`, direction: "out" });
+        txns.push({ name: t.to_person, type: "Transfer In", amount: t.amount, date: t.date, detail: `From ${t.from_person}${t.purpose ? ` (${t.purpose})` : ""}`, direction: "in" });
       });
-      // Add payment credits (bill amounts credited to person's account)
+      // Add payment credits
       (payments || []).forEach((p: any) => {
         if (p.received_by) {
           ensurePerson(p.received_by);
           pb[p.received_by].paymentCredits += p.amount || 0;
+          txns.push({ name: p.received_by, type: "Bill Payment", amount: p.amount, date: p.date || p.created_at?.split("T")[0], detail: `Bill ${p.bill_number || "—"}`, direction: "in" });
         }
       });
+      // Add expenses per person
+      (expenses || []).forEach((e: any) => {
+        if (e.added_by) {
+          ensurePerson(e.added_by);
+          pb[e.added_by].expenses += e.amount || 0;
+          txns.push({ name: e.added_by, type: "Expense", amount: e.amount, date: e.date, detail: e.description || e.category || "Expense", direction: "out" });
+        }
+      });
+      txns.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      setPersonTransactions(txns);
       setPersonBalances(pb);
 
       // Enrich reminders with borrowing info
