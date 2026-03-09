@@ -1,0 +1,1 @@
+ALTER TABLE public.borrowings ADD COLUMN borrowed_by text DEFAULT NULL;

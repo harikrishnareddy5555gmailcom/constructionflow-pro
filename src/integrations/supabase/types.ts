@@ -146,6 +146,7 @@ export type Database = {
           bank_charges: number | null
           borrow_date: string
           borrowed_amount: number
+          borrowed_by: string | null
           created_at: string
           id: string
           lender: string
@@ -162,6 +163,7 @@ export type Database = {
           bank_charges?: number | null
           borrow_date: string
           borrowed_amount?: number
+          borrowed_by?: string | null
           created_at?: string
           id?: string
           lender: string
@@ -178,6 +180,7 @@ export type Database = {
           bank_charges?: number | null
           borrow_date?: string
           borrowed_amount?: number
+          borrowed_by?: string | null
           created_at?: string
           id?: string
           lender?: string

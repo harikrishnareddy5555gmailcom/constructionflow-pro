@@ -144,6 +144,7 @@ export default function BorrowingsPage() {
   const [newDate, setNewDate] = useState(TODAY);
   const [newNotes, setNewNotes] = useState("");
   const [newProjectId, setNewProjectId] = useState("");
+  const [newBorrowedBy, setNewBorrowedBy] = useState("");
 
   // Reminder fields
   const [newReminderEnabled, setNewReminderEnabled] = useState(false);
@@ -210,7 +211,8 @@ export default function BorrowingsPage() {
       penalty_charges: Number(newPenalty) || 0, monthly_rate: Number(newRate) || 0,
       borrow_date: newDate, notes: newNotes || null,
       project_id: newProjectId || null,
-    }).select().single();
+      borrowed_by: newBorrowedBy || null,
+    } as any).select().single();
     if (error || !data) { toast.error("Failed to add borrowing"); return; }
     await postLedger(borrowingLedger(data));
     // Create reminder if enabled
@@ -229,7 +231,7 @@ export default function BorrowingsPage() {
     toast.success("Borrowing added");
     setAddOpen(false);
     setNewLender(""); setNewAmount(""); setNewRate(""); setNewProcessing("");
-    setNewBankCharges(""); setNewPenalty(""); setNewNotes(""); setNewProjectId("");
+    setNewBankCharges(""); setNewPenalty(""); setNewNotes(""); setNewProjectId(""); setNewBorrowedBy("");
     setNewReminderEnabled(false); setNewReminderType("emi"); setNewDueDay("1"); setNewEmiAmount(""); setNewReminderEndDate("");
     fetchData();
   };
@@ -359,6 +361,10 @@ export default function BorrowingsPage() {
                   <div className="space-y-1.5">
                     <Label>{newType === "credit-card" ? "Credit Card Name" : "Lender Name"}</Label>
                     <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Borrowed By (Person Name)</Label>
+                    <Input placeholder="e.g. Rajesh Kumar" value={newBorrowedBy} onChange={e => setNewBorrowedBy(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Primary Project (optional)</Label>
@@ -544,7 +550,10 @@ export default function BorrowingsPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{b.lender}</p>
-                      <p className="text-xs text-muted-foreground truncate">{b.projectName || "General"}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {(b as any).borrowed_by ? `By: ${(b as any).borrowed_by} • ` : ""}
+                        {b.type === "credit-card" ? "Credit Card" : "Loan"} • {b.projectName || "General"}
+                      </p>
                     </div>
                   </div>
 
@@ -595,13 +604,17 @@ export default function BorrowingsPage() {
           {selectedBorrowing && (
             <>
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2 flex-wrap">
                   {selectedBorrowing.type === "credit-card" ? <CreditCardIcon className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}
                   {selectedBorrowing.lender}
+                  <Badge variant="secondary" className="text-[10px]">{selectedBorrowing.type === "credit-card" ? "Credit Card" : "Loan"}</Badge>
                   {selectedBorrowing.projectName && (
-                    <Badge variant="outline" className="text-xs ml-2">{selectedBorrowing.projectName}</Badge>
+                    <Badge variant="outline" className="text-xs">{selectedBorrowing.projectName}</Badge>
                   )}
                 </DialogTitle>
+                {(selectedBorrowing as any).borrowed_by && (
+                  <p className="text-xs text-muted-foreground mt-1">Borrowed by: <span className="font-medium text-foreground">{(selectedBorrowing as any).borrowed_by}</span></p>
+                )}
               </DialogHeader>
 
               <div className="space-y-4 py-2">
