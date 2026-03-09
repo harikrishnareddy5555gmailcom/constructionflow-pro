@@ -58,6 +58,7 @@ export default function DashboardPage() {
   const [borrowingDetails, setBorrowingDetails] = useState<any[]>([]);
   const [fundAllocations, setFundAllocations] = useState<any[]>([]);
   const [reminders, setReminders] = useState<any[]>([]);
+  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number }>>({});
   const [totals, setTotals] = useState({
     expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
     clientPayments: 0, retentionReleased: 0,
