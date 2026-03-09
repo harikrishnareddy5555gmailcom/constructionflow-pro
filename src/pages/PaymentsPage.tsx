@@ -206,6 +206,12 @@ export default function PaymentsPage() {
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />{p.date || "—"}
                       </span>
+                      {p.received_by && (
+                        <span className="flex items-center gap-1">
+                          <Wallet className="w-3 h-3 text-accent-foreground" />
+                          <span className="font-medium">Credited to {p.received_by}</span>
+                        </span>
+                      )}
                       {p.added_by && (
                         <span className="flex items-center gap-1">
                           <User className="w-3 h-3 text-primary" />
