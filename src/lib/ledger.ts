@@ -121,7 +121,7 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
 }
 
 export function repaymentLedger(r: { id: string; date: string; amount: number; note?: string | null }, borrowingType: string): LedgerEntry[] {
-  const liabilityAccount = borrowingType === "credit-card" ? "Credit Card Liability" : "Borrowing Liability";
+  const liabilityAccount = borrowingType === "credit-card" ? "Credit Card Liability" : borrowingType === "personal" ? "Personal Borrowing Liability" : "Borrowing Liability";
   return [{
     date: r.date,
     transaction_type: "Borrowing Repayment",
