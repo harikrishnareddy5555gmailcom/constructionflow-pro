@@ -89,6 +89,7 @@ export default function PaymentsPage() {
     const { error } = await supabase.from("payments")
       .update({
         amount: actualAmount, date: editDate, status: "Received",
+        received_by: editReceivedBy || null,
         edited_by: profileName || "Unknown",
         edited_at: new Date().toISOString(),
       } as any)
