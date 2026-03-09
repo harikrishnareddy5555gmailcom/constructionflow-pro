@@ -79,6 +79,7 @@ export default function PaymentsPage() {
     setEditPayment(payment);
     setEditAmount(String(payment.amount));
     setEditDate(payment.date || new Date().toISOString().split("T")[0]);
+    setEditReceivedBy(payment.received_by || "");
   };
 
   const handleApprove = async () => {
