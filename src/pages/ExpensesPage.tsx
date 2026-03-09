@@ -180,6 +180,20 @@ export default function ExpensesPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input placeholder="Search expenses, person, category..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+        {personNames.length > 0 && (
+          <Select value={filterPerson} onValueChange={setFilterPerson}>
+            <SelectTrigger className="w-[160px]">
+              <User className="w-3.5 h-3.5 mr-1.5" />
+              <SelectValue placeholder="All People" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All People</SelectItem>
+              {personNames.map(name => (
+                <SelectItem key={name} value={name}>{name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         {filtered.length > 0 && (
           <div className="text-sm text-muted-foreground">
             Total: <span className="font-bold text-foreground">{fmt(totalAmount)}</span> ({filtered.length} records)

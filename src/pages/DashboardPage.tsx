@@ -361,6 +361,66 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      {/* PERSON BALANCES */}
+      {Object.keys(personBalances).length > 0 && (
+        <Card className="border-primary/20">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <User className="w-4 h-4 text-primary" /> Person Balances — Who Has How Much
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {Object.entries(personBalances).map(([name, bal]) => {
+                const holding = bal.borrowed + bal.received - bal.given;
+                return (
+                  <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
+                        {name.charAt(0).toUpperCase()}
+                      </div>
+                      <span className="font-semibold text-sm">{name}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {bal.borrowed > 0 && (
+                        <div className="p-2 rounded-lg bg-muted/50">
+                          <p className="text-muted-foreground text-[10px]">Borrowed</p>
+                          <p className="font-bold">{fmt(bal.borrowed)}</p>
+                        </div>
+                      )}
+                      {bal.received > 0 && (
+                        <div className="p-2 rounded-lg bg-success/5">
+                          <p className="text-muted-foreground text-[10px]">Received</p>
+                          <p className="font-bold text-success">{fmt(bal.received)}</p>
+                        </div>
+                      )}
+                      {bal.given > 0 && (
+                        <div className="p-2 rounded-lg bg-destructive/5">
+                          <p className="text-muted-foreground text-[10px]">Given Out</p>
+                          <p className="font-bold text-destructive">{fmt(bal.given)}</p>
+                        </div>
+                      )}
+                      {bal.personal > 0 && (
+                        <div className="p-2 rounded-lg bg-warning/5">
+                          <p className="text-muted-foreground text-[10px]">Personal Use</p>
+                          <p className="font-bold text-warning">{fmt(bal.personal)}</p>
+                        </div>
+                      )}
+                    </div>
+                    <div className="pt-1 border-t">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-muted-foreground">Net Holding</span>
+                        <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* COMPLETE MONEY FLOW */}
       <Card>
         <CardHeader className="pb-3">

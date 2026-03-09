@@ -551,10 +551,17 @@ export default function BorrowingsPage() {
                       {b.type === "credit-card" ? <CreditCardIcon className="w-4 h-4" /> : b.type === "personal" ? <HandCoins className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-sm truncate">{b.lender}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold text-sm truncate">{b.lender}</p>
+                        {b.borrowed_by && (
+                          <Badge variant="outline" className="text-[10px] shrink-0 border-primary/30 text-primary">
+                            {b.borrowed_by}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground truncate">
-                        {b.borrowed_by ? `By: ${b.borrowed_by} • ` : ""}
                         {b.type === "credit-card" ? "Credit Card" : b.type === "personal" ? "Personal" : "Bank Loan"} • {b.projectName || "General"}
+                        {b.added_by ? ` • Added by ${b.added_by}` : ""}
                       </p>
                     </div>
                   </div>
