@@ -231,7 +231,7 @@ export default function BorrowingsPage() {
     toast.success("Borrowing added");
     setAddOpen(false);
     setNewLender(""); setNewAmount(""); setNewRate(""); setNewProcessing("");
-    setNewBankCharges(""); setNewPenalty(""); setNewNotes(""); setNewProjectId("");
+    setNewBankCharges(""); setNewPenalty(""); setNewNotes(""); setNewProjectId(""); setNewBorrowedBy("");
     setNewReminderEnabled(false); setNewReminderType("emi"); setNewDueDay("1"); setNewEmiAmount(""); setNewReminderEndDate("");
     fetchData();
   };
