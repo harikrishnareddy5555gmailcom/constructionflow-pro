@@ -147,7 +147,7 @@ export default function PartnerCapitalPage() {
         currentBalance,
       };
     });
-  }, [partners, contributions, withdrawals, returns, profitShares, interestEntries]);
+  }, [partners, contributions, withdrawals, returns, profitShares, interestEntries, ledgerEntries]);
 
   const totalCapital = partnerSummaries.reduce((s, p) => s + p.totalInvested, 0);
   const totalWithdrawnAll = partnerSummaries.reduce((s, p) => s + p.totalWithdrawn, 0);
