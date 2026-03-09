@@ -23,6 +23,7 @@ const navItems: NavItem[] = [
   { label: "Work Logs", path: "/work-logs", icon: ClipboardList },
   { label: "Expenses", path: "/expenses", icon: Receipt, roles: ["admin"] },
   { label: "Borrowings", path: "/borrowings", icon: Landmark, roles: ["admin"] },
+  { label: "Money Transfers", path: "/money-transfers", icon: Send, roles: ["admin"] },
   { label: "Client Billing", path: "/billing", icon: FileText, roles: ["admin"] },
   { label: "Payments", path: "/payments", icon: CreditCard, roles: ["admin"] },
   { label: "Retention", path: "/retention", icon: ShieldCheck, roles: ["admin"] },
