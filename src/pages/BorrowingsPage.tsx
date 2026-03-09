@@ -144,6 +144,7 @@ export default function BorrowingsPage() {
   const [newDate, setNewDate] = useState(TODAY);
   const [newNotes, setNewNotes] = useState("");
   const [newProjectId, setNewProjectId] = useState("");
+  const [newBorrowedBy, setNewBorrowedBy] = useState("");
 
   // Reminder fields
   const [newReminderEnabled, setNewReminderEnabled] = useState(false);
