@@ -29,6 +29,7 @@ export default function PartnerCapitalPage() {
   const [returns, setReturns] = useState<any[]>([]);
   const [profitShares, setProfitShares] = useState<any[]>([]);
   const [interestEntries, setInterestEntries] = useState<any[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Contribution form
@@ -59,7 +60,7 @@ export default function PartnerCapitalPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: ie }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: ie }, { data: le }] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("capital_contributions" as any).select("*").order("date", { ascending: false }),
@@ -67,6 +68,7 @@ export default function PartnerCapitalPage() {
       supabase.from("capital_returns" as any).select("*").order("date", { ascending: false }),
       supabase.from("profit_shares").select("*"),
       supabase.from("interest_entries").select("*"),
+      supabase.from("ledger_entries").select("*"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
@@ -75,6 +77,7 @@ export default function PartnerCapitalPage() {
     setReturns(ret || []);
     setProfitShares(ps || []);
     setInterestEntries(ie || []);
+    setLedgerEntries(le || []);
     setLoading(false);
   };
 
@@ -110,11 +113,24 @@ export default function PartnerCapitalPage() {
       });
       totalInterestCost = Math.round(totalInterestCost);
 
-      // Profit earned from profit shares
-      // We need ledger-based profit per project, but simplified here
+      // Profit earned: calculate from ledger per project, then apply partner share %
       const partnerShares = profitShares.filter((s: any) => s.partner_id === partner.id);
-      // For now, profit earned = 0 (will be calculated from ledger in a real scenario)
       let totalProfitEarned = 0;
+      partnerShares.forEach((share: any) => {
+        const pid = share.project_id;
+        // Revenue for this project
+        const revenue = ledgerEntries
+          .filter((e: any) => e.project_id === pid && (e.transaction_type === "Client Payment" || e.transaction_type === "Retention Release"))
+          .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        // Costs for this project
+        const costs = ledgerEntries
+          .filter((e: any) => e.project_id === pid && ["Expense", "Vendor Payment", "Borrowing Interest"].includes(e.transaction_type))
+          .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        const projectProfit = revenue - costs;
+        if (projectProfit > 0) {
+          totalProfitEarned += Math.round(projectProfit * (Number(share.share_percent) / 100));
+        }
+      });
 
       const currentBalance = totalInvested - totalWithdrawn - totalReturned;
 
@@ -131,7 +147,7 @@ export default function PartnerCapitalPage() {
         currentBalance,
       };
     });
-  }, [partners, contributions, withdrawals, returns, profitShares, interestEntries]);
+  }, [partners, contributions, withdrawals, returns, profitShares, interestEntries, ledgerEntries]);
 
   const totalCapital = partnerSummaries.reduce((s, p) => s + p.totalInvested, 0);
   const totalWithdrawnAll = partnerSummaries.reduce((s, p) => s + p.totalWithdrawn, 0);
@@ -145,7 +161,7 @@ export default function PartnerCapitalPage() {
     const amount = Number(cAmount);
     const partnerName = getName(cPartnerId, partners);
 
-    const { error } = await supabase.from("capital_contributions" as any).insert({
+    const { data: inserted, error } = await supabase.from("capital_contributions" as any).insert({
       partner_id: cPartnerId,
       project_id: cProjectId || null,
       amount,
@@ -153,10 +169,10 @@ export default function PartnerCapitalPage() {
       interest_rate: Number(cInterestRate) || 0,
       date: cDate,
       notes: cNotes || null,
-    });
+    }).select().single();
     if (error) { toast.error("Failed to record contribution"); return; }
 
-    // Create ledger entry
+    // Create ledger entry with reference_id
     await createLedgerEntry({
       date: cDate,
       transaction_type: "Capital Contribution",
@@ -164,13 +180,15 @@ export default function PartnerCapitalPage() {
       credit_account: `${partnerName} Capital Account`,
       amount,
       description: `Capital contribution by ${partnerName} via ${cSource}`,
-      reference_module: "capital",
+      reference_module: "capital_contributions",
+      reference_id: (inserted as any)?.id,
       project_id: cProjectId || null,
     });
 
     toast.success("Capital contribution recorded");
     setContribOpen(false);
     setCPartnerId(""); setCProjectId(""); setCAmount(""); setCSource("Cash"); setCInterestRate(""); setCNotes("");
+    setCDate(new Date().toISOString().split("T")[0]);
     fetchData();
   };
 
@@ -179,13 +197,13 @@ export default function PartnerCapitalPage() {
     const amount = Number(wAmount);
     const partnerName = getName(wPartnerId, partners);
 
-    const { error } = await supabase.from("capital_withdrawals" as any).insert({
+    const { data: inserted, error } = await supabase.from("capital_withdrawals" as any).insert({
       partner_id: wPartnerId,
       project_id: wProjectId || null,
       amount,
       date: wDate,
       notes: wNotes || null,
-    });
+    }).select().single();
     if (error) { toast.error("Failed to record withdrawal"); return; }
 
     await createLedgerEntry({
@@ -195,13 +213,15 @@ export default function PartnerCapitalPage() {
       credit_account: "Cash Account",
       amount,
       description: `Capital withdrawal by ${partnerName}`,
-      reference_module: "capital",
+      reference_module: "capital_withdrawals",
+      reference_id: (inserted as any)?.id,
       project_id: wProjectId || null,
     });
 
     toast.success("Withdrawal recorded");
     setWithdrawOpen(false);
     setWPartnerId(""); setWProjectId(""); setWAmount(""); setWNotes("");
+    setWDate(new Date().toISOString().split("T")[0]);
     fetchData();
   };
 
@@ -210,13 +230,13 @@ export default function PartnerCapitalPage() {
     const amount = Number(rAmount);
     const partnerName = getName(rPartnerId, partners);
 
-    const { error } = await supabase.from("capital_returns" as any).insert({
+    const { data: inserted, error } = await supabase.from("capital_returns" as any).insert({
       partner_id: rPartnerId,
       project_id: rProjectId || null,
       amount,
       date: rDate,
       notes: rNotes || null,
-    });
+    }).select().single();
     if (error) { toast.error("Failed to record capital return"); return; }
 
     await createLedgerEntry({
@@ -226,13 +246,15 @@ export default function PartnerCapitalPage() {
       credit_account: "Cash Account",
       amount,
       description: `Capital returned to ${partnerName}`,
-      reference_module: "capital",
+      reference_module: "capital_returns",
+      reference_id: (inserted as any)?.id,
       project_id: rProjectId || null,
     });
 
     toast.success("Capital return recorded");
     setReturnOpen(false);
     setRPartnerId(""); setRProjectId(""); setRAmount(""); setRNotes("");
+    setRDate(new Date().toISOString().split("T")[0]);
     fetchData();
   };
 
