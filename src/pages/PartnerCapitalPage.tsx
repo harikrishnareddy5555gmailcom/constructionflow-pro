@@ -10,11 +10,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, ArrowUpRight, ArrowDownLeft, RotateCcw, Wallet, TrendingUp, Users, Landmark } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Plus, ArrowUpRight, ArrowDownLeft, RotateCcw, Wallet, TrendingUp, Users, Landmark, ArrowRight, DollarSign, Banknote } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
-import { createLedgerEntry } from "@/lib/ledger";
+import { createLedgerEntry, postLedger } from "@/lib/ledger";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
@@ -28,7 +29,6 @@ export default function PartnerCapitalPage() {
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [returns, setReturns] = useState<any[]>([]);
   const [profitShares, setProfitShares] = useState<any[]>([]);
-  const [interestEntries, setInterestEntries] = useState<any[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -58,17 +58,20 @@ export default function PartnerCapitalPage() {
   const [rDate, setRDate] = useState(new Date().toISOString().split("T")[0]);
   const [rNotes, setRNotes] = useState("");
 
+  // Distribute profit form
+  const [distributeOpen, setDistributeOpen] = useState(false);
+  const [distProjectId, setDistProjectId] = useState("");
+
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: ie }, { data: le }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: le }] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("capital_contributions" as any).select("*").order("date", { ascending: false }),
       supabase.from("capital_withdrawals" as any).select("*").order("date", { ascending: false }),
       supabase.from("capital_returns" as any).select("*").order("date", { ascending: false }),
       supabase.from("profit_shares").select("*"),
-      supabase.from("interest_entries").select("*"),
-      supabase.from("ledger_entries").select("*"),
+      supabase.from("ledger_entries").select("*").order("date", { ascending: true }),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
@@ -76,14 +79,51 @@ export default function PartnerCapitalPage() {
     setWithdrawals(wd || []);
     setReturns(ret || []);
     setProfitShares(ps || []);
-    setInterestEntries(ie || []);
     setLedgerEntries(le || []);
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, []);
 
-  // Calculate partner summaries dynamically
+  // Calculate project-level profit from ledger
+  const projectProfits = useMemo(() => {
+    const map: Record<string, { revenue: number; costs: number; profit: number }> = {};
+    ledgerEntries.forEach((e: any) => {
+      const pid = e.project_id;
+      if (!pid) return;
+      if (!map[pid]) map[pid] = { revenue: 0, costs: 0, profit: 0 };
+      if (["Client Payment", "Retention Release", "Client Bill"].includes(e.transaction_type)) {
+        map[pid].revenue += Number(e.amount || 0);
+      }
+      if (["Expense", "Vendor Payment", "Borrowing Interest", "Fund Allocation"].includes(e.transaction_type)) {
+        map[pid].costs += Number(e.amount || 0);
+      }
+    });
+    Object.keys(map).forEach(pid => {
+      map[pid].profit = map[pid].revenue - map[pid].costs;
+    });
+    return map;
+  }, [ledgerEntries]);
+
+  // Already distributed profit per partner per project
+  const distributedProfit = useMemo(() => {
+    const map: Record<string, number> = {}; // key: `${partnerId}-${projectId}`
+    ledgerEntries.forEach((e: any) => {
+      if (e.transaction_type === "Profit Distribution") {
+        // credit_account format: "PartnerName Profit Account"
+        // We match by checking which partner the description mentions
+        partners.forEach(p => {
+          if (e.description?.includes(p.name)) {
+            const key = `${p.id}-${e.project_id}`;
+            map[key] = (map[key] || 0) + Number(e.amount || 0);
+          }
+        });
+      }
+    });
+    return map;
+  }, [ledgerEntries, partners]);
+
+  // Partner summaries
   const partnerSummaries = useMemo(() => {
     return partners.map(partner => {
       const totalInvested = contributions
@@ -98,7 +138,7 @@ export default function PartnerCapitalPage() {
         .filter((r: any) => r.partner_id === partner.id)
         .reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0);
 
-      // Interest cost: from contributions with interest rates
+      // Interest cost from contributions with interest rates
       const partnerContribs = contributions.filter((c: any) => c.partner_id === partner.id && Number(c.interest_rate) > 0);
       let totalInterestCost = 0;
       partnerContribs.forEach((c: any) => {
@@ -107,29 +147,15 @@ export default function PartnerCapitalPage() {
         const startDate = new Date(c.date);
         const now = new Date();
         const days = Math.max(0, Math.floor((now.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)));
-        const monthlyInterest = amount * rate;
-        const dailyInterest = monthlyInterest / 30;
-        totalInterestCost += dailyInterest * days;
+        totalInterestCost += (amount * rate / 30) * days;
       });
       totalInterestCost = Math.round(totalInterestCost);
 
-      // Profit earned: calculate from ledger per project, then apply partner share %
-      const partnerShares = profitShares.filter((s: any) => s.partner_id === partner.id);
+      // Profit earned from distributions
       let totalProfitEarned = 0;
-      partnerShares.forEach((share: any) => {
-        const pid = share.project_id;
-        // Revenue for this project
-        const revenue = ledgerEntries
-          .filter((e: any) => e.project_id === pid && (e.transaction_type === "Client Payment" || e.transaction_type === "Retention Release"))
-          .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
-        // Costs for this project
-        const costs = ledgerEntries
-          .filter((e: any) => e.project_id === pid && ["Expense", "Vendor Payment", "Borrowing Interest"].includes(e.transaction_type))
-          .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
-        const projectProfit = revenue - costs;
-        if (projectProfit > 0) {
-          totalProfitEarned += Math.round(projectProfit * (Number(share.share_percent) / 100));
-        }
+      profitShares.filter((s: any) => s.partner_id === partner.id).forEach((share: any) => {
+        const key = `${partner.id}-${share.project_id}`;
+        totalProfitEarned += distributedProfit[key] || 0;
       });
 
       const currentBalance = totalInvested - totalWithdrawn - totalReturned;
@@ -147,7 +173,7 @@ export default function PartnerCapitalPage() {
         currentBalance,
       };
     });
-  }, [partners, contributions, withdrawals, returns, profitShares, interestEntries, ledgerEntries]);
+  }, [partners, contributions, withdrawals, returns, profitShares, distributedProfit]);
 
   const totalCapital = partnerSummaries.reduce((s, p) => s + p.totalInvested, 0);
   const totalWithdrawnAll = partnerSummaries.reduce((s, p) => s + p.totalWithdrawn, 0);
@@ -155,6 +181,59 @@ export default function PartnerCapitalPage() {
   const totalInterest = partnerSummaries.reduce((s, p) => s + p.totalInterestCost, 0);
 
   const getName = (id: string, list: any[]) => list.find(i => i.id === id)?.name || "—";
+
+  // Money flow: all ledger entries grouped by project
+  const moneyFlow = useMemo(() => {
+    const projectIds = [...new Set(ledgerEntries.map((e: any) => e.project_id).filter(Boolean))];
+    return projectIds.map(pid => {
+      const project = projects.find(p => p.id === pid);
+      const entries = ledgerEntries.filter((e: any) => e.project_id === pid).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      
+      // Money in (capital contributions, client payments, fund allocations)
+      const moneyIn = entries.filter((e: any) => 
+        ["Capital Contribution", "Client Payment", "Client Bill", "Fund Allocation", "Retention Release"].includes(e.transaction_type)
+      );
+      // Money out (expenses, withdrawals, returns, interest)
+      const moneyOut = entries.filter((e: any) => 
+        ["Expense", "Capital Withdrawal", "Capital Return", "Borrowing Interest", "Vendor Payment", "Profit Distribution"].includes(e.transaction_type)
+      );
+
+      return {
+        projectId: pid,
+        projectName: project?.name || "Unknown",
+        entries,
+        totalIn: moneyIn.reduce((s: number, e: any) => s + Number(e.amount || 0), 0),
+        totalOut: moneyOut.reduce((s: number, e: any) => s + Number(e.amount || 0), 0),
+        profit: projectProfits[pid]?.profit || 0,
+      };
+    });
+  }, [ledgerEntries, projects, projectProfits]);
+
+  // Profit distribution calculation for selected project
+  const distCalc = useMemo(() => {
+    if (!distProjectId) return null;
+    const profit = projectProfits[distProjectId]?.profit || 0;
+    const shares = profitShares.filter((s: any) => s.project_id === distProjectId);
+    const alreadyDistributed = shares.reduce((sum: number, s: any) => {
+      const key = `${s.partner_id}-${distProjectId}`;
+      return sum + (distributedProfit[key] || 0);
+    }, 0);
+    const remainingProfit = profit - alreadyDistributed;
+    
+    return {
+      projectName: getName(distProjectId, projects),
+      totalProfit: profit,
+      alreadyDistributed,
+      remainingProfit,
+      shares: shares.map((s: any) => ({
+        partnerId: s.partner_id,
+        partnerName: getName(s.partner_id, partners),
+        percent: Number(s.share_percent),
+        amount: Math.round(Math.max(0, remainingProfit) * Number(s.share_percent) / 100),
+        alreadyReceived: distributedProfit[`${s.partner_id}-${distProjectId}`] || 0,
+      })),
+    };
+  }, [distProjectId, projectProfits, profitShares, distributedProfit, partners, projects]);
 
   const handleContribution = async () => {
     if (!cPartnerId || !cAmount || !cDate) { toast.error("Fill required fields"); return; }
@@ -172,7 +251,6 @@ export default function PartnerCapitalPage() {
     }).select().single();
     if (error) { toast.error("Failed to record contribution"); return; }
 
-    // Create ledger entry with reference_id
     await createLedgerEntry({
       date: cDate,
       transaction_type: "Capital Contribution",
@@ -258,6 +336,35 @@ export default function PartnerCapitalPage() {
     fetchData();
   };
 
+  const handleDistributeProfit = async () => {
+    if (!distCalc || distCalc.remainingProfit <= 0) {
+      toast.error("No remaining profit to distribute");
+      return;
+    }
+    const entries = distCalc.shares
+      .filter(s => s.amount > 0)
+      .map(s => ({
+        date: new Date().toISOString().split("T")[0],
+        transaction_type: "Profit Distribution" as const,
+        debit_account: "Profit & Loss Account",
+        credit_account: `${s.partnerName} Profit Account`,
+        amount: s.amount,
+        description: `Profit distribution to ${s.partnerName} (${s.percent}%) from ${distCalc.projectName}`,
+        reference_module: "profit_distribution",
+        project_id: distProjectId,
+      }));
+
+    if (entries.length === 0) { toast.error("No shares to distribute"); return; }
+
+    const err = await postLedger(entries);
+    if (err) { toast.error("Failed to distribute profit"); return; }
+
+    toast.success(`Profit distributed: ${fmt(distCalc.remainingProfit)}`);
+    setDistributeOpen(false);
+    setDistProjectId("");
+    fetchData();
+  };
+
   const contribRows = contributions.map((c: any) => ({
     ...c,
     partnerName: getName(c.partner_id, partners),
@@ -290,18 +397,36 @@ export default function PartnerCapitalPage() {
     balanceDisplay: fmt(p.currentBalance),
   }));
 
+  const txTypeColor = (type: string) => {
+    const colors: Record<string, string> = {
+      "Capital Contribution": "bg-primary/10 text-primary",
+      "Client Payment": "bg-primary/10 text-primary",
+      "Client Bill": "bg-primary/10 text-primary",
+      "Retention Release": "bg-primary/10 text-primary",
+      "Fund Allocation": "bg-accent/50 text-accent-foreground",
+      "Expense": "bg-destructive/10 text-destructive",
+      "Vendor Payment": "bg-destructive/10 text-destructive",
+      "Borrowing Interest": "bg-destructive/10 text-destructive",
+      "Capital Withdrawal": "bg-destructive/10 text-destructive",
+      "Capital Return": "bg-muted text-muted-foreground",
+      "Profit Distribution": "bg-primary/20 text-primary",
+    };
+    return colors[type] || "bg-muted text-muted-foreground";
+  };
+
   if (loading) return <p className="text-center text-muted-foreground py-8">Loading...</p>;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Partner Capital" description="Track partner investments, withdrawals, interest & returns">
+      <PageHeader title="Partner Capital" description="Track partner investments, withdrawals, interest & profit distribution">
         {canAdmin && (
           <div className="flex flex-wrap gap-2">
+            {/* Add Contribution Dialog */}
             <Dialog open={contribOpen} onOpenChange={setContribOpen}>
               <DialogTrigger asChild>
                 <Button><ArrowDownLeft className="w-4 h-4 mr-1" /> Add Contribution</Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md">
+              <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                 <DialogHeader><DialogTitle>Record Capital Contribution</DialogTitle></DialogHeader>
                 <div className="space-y-4 py-4">
                   <div className="space-y-1.5">
@@ -350,11 +475,12 @@ export default function PartnerCapitalPage() {
               </DialogContent>
             </Dialog>
 
+            {/* Withdraw Dialog */}
             <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline"><ArrowUpRight className="w-4 h-4 mr-1" /> Withdraw</Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md">
+              <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                 <DialogHeader><DialogTitle>Record Capital Withdrawal</DialogTitle></DialogHeader>
                 <div className="space-y-4 py-4">
                   <div className="space-y-1.5">
@@ -390,11 +516,12 @@ export default function PartnerCapitalPage() {
               </DialogContent>
             </Dialog>
 
+            {/* Return Capital Dialog */}
             <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline"><RotateCcw className="w-4 h-4 mr-1" /> Return Capital</Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md">
+              <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                 <DialogHeader><DialogTitle>Return Capital to Partner</DialogTitle></DialogHeader>
                 <div className="space-y-4 py-4">
                   <div className="space-y-1.5">
@@ -426,6 +553,69 @@ export default function PartnerCapitalPage() {
                     <Textarea placeholder="Details..." value={rNotes} onChange={e => setRNotes(e.target.value)} />
                   </div>
                   <Button className="w-full" onClick={handleReturn}>Return Capital</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            {/* Distribute Profit Dialog */}
+            <Dialog open={distributeOpen} onOpenChange={setDistributeOpen}>
+              <DialogTrigger asChild>
+                <Button variant="secondary"><Banknote className="w-4 h-4 mr-1" /> Distribute Profit</Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+                <DialogHeader><DialogTitle>Distribute Project Profit</DialogTitle></DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-1.5">
+                    <Label>Select Project</Label>
+                    <Select value={distProjectId} onValueChange={setDistProjectId}>
+                      <SelectTrigger><SelectValue placeholder="Choose project" /></SelectTrigger>
+                      <SelectContent>{projects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+
+                  {distCalc && (
+                    <div className="space-y-3">
+                      <div className="bg-muted/50 p-3 rounded-lg space-y-1 text-sm">
+                        <div className="flex justify-between"><span>Project Revenue</span><span className="font-medium text-primary">{fmt(projectProfits[distProjectId]?.revenue || 0)}</span></div>
+                        <div className="flex justify-between"><span>Project Costs</span><span className="font-medium text-destructive">- {fmt(projectProfits[distProjectId]?.costs || 0)}</span></div>
+                        <div className="flex justify-between border-t border-border pt-1"><span className="font-semibold">Total Profit</span><span className="font-bold">{fmt(distCalc.totalProfit)}</span></div>
+                        {distCalc.alreadyDistributed > 0 && (
+                          <div className="flex justify-between"><span>Already Distributed</span><span className="text-muted-foreground">- {fmt(distCalc.alreadyDistributed)}</span></div>
+                        )}
+                        <div className="flex justify-between border-t border-border pt-1"><span className="font-semibold">Remaining to Distribute</span><span className="font-bold text-primary">{fmt(distCalc.remainingProfit)}</span></div>
+                      </div>
+
+                      {distCalc.shares.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No profit shares defined for this project. Set them up in Profit Sharing page.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          <Label>Distribution Breakdown</Label>
+                          {distCalc.shares.map(s => (
+                            <div key={s.partnerId} className="flex items-center justify-between p-2 bg-muted/30 rounded-lg text-sm">
+                              <div>
+                                <span className="font-medium">{s.partnerName}</span>
+                                <span className="text-muted-foreground ml-1">({s.percent}%)</span>
+                              </div>
+                              <div className="text-right">
+                                <span className="font-semibold text-primary">{fmt(s.amount)}</span>
+                                {s.alreadyReceived > 0 && (
+                                  <span className="text-xs text-muted-foreground block">Already received: {fmt(s.alreadyReceived)}</span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <Button
+                        className="w-full"
+                        onClick={handleDistributeProfit}
+                        disabled={distCalc.remainingProfit <= 0 || distCalc.shares.length === 0}
+                      >
+                        Distribute {fmt(Math.max(0, distCalc.remainingProfit))}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </DialogContent>
             </Dialog>
@@ -482,12 +672,13 @@ export default function PartnerCapitalPage() {
         </CardContent>
       </Card>
 
-      {/* Transaction Details */}
+      {/* Tabs: Transactions + Money Flow */}
       <Tabs defaultValue="contributions">
-        <TabsList>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="contributions">Contributions ({contributions.length})</TabsTrigger>
           <TabsTrigger value="withdrawals">Withdrawals ({withdrawals.length})</TabsTrigger>
           <TabsTrigger value="returns">Returns ({returns.length})</TabsTrigger>
+          <TabsTrigger value="moneyflow">Money Flow</TabsTrigger>
         </TabsList>
 
         <TabsContent value="contributions" className="mt-4">
@@ -532,6 +723,46 @@ export default function PartnerCapitalPage() {
             ]}
             data={returnRows}
           />
+        </TabsContent>
+
+        {/* Money Flow Tab */}
+        <TabsContent value="moneyflow" className="mt-4 space-y-4">
+          {moneyFlow.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">No financial transactions recorded yet.</p>
+          ) : moneyFlow.map(flow => (
+            <Card key={flow.projectId}>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm font-semibold">{flow.projectName}</CardTitle>
+                  <div className="flex gap-3 text-xs">
+                    <span className="text-primary font-medium">In: {fmt(flow.totalIn)}</span>
+                    <span className="text-destructive font-medium">Out: {fmt(flow.totalOut)}</span>
+                    <span className={`font-bold ${flow.profit >= 0 ? "text-primary" : "text-destructive"}`}>
+                      Profit: {fmt(flow.profit)}
+                    </span>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {flow.entries.map((e: any, i: number) => (
+                    <div key={e.id || i} className="flex items-center gap-2 text-xs py-1.5 border-b border-border/30 last:border-0">
+                      <span className="text-muted-foreground w-20 shrink-0">{e.date}</span>
+                      <Badge variant="outline" className={`text-[10px] px-1.5 py-0 shrink-0 ${txTypeColor(e.transaction_type)}`}>
+                        {e.transaction_type}
+                      </Badge>
+                      <div className="flex items-center gap-1 min-w-0 flex-1">
+                        <span className="truncate text-muted-foreground">{e.debit_account}</span>
+                        <ArrowRight className="w-3 h-3 shrink-0 text-muted-foreground" />
+                        <span className="truncate text-muted-foreground">{e.credit_account}</span>
+                      </div>
+                      <span className="font-semibold shrink-0">{fmt(Number(e.amount))}</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </TabsContent>
       </Tabs>
     </div>
