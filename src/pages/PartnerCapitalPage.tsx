@@ -181,7 +181,7 @@ export default function PartnerCapitalPage() {
       amount,
       description: `Capital contribution by ${partnerName} via ${cSource}`,
       reference_module: "capital_contributions",
-      reference_id: inserted?.id,
+      reference_id: (inserted as any)?.id,
       project_id: cProjectId || null,
     });
 
