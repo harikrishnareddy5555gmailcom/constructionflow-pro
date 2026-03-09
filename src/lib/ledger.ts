@@ -12,7 +12,10 @@ export type TransactionType =
   | "Retention Deduction"
   | "Retention Release"
   | "Profit Distribution"
-  | "Fund Allocation";
+  | "Fund Allocation"
+  | "Capital Contribution"
+  | "Capital Withdrawal"
+  | "Capital Return";
 
 export interface LedgerEntry {
   date: string;
