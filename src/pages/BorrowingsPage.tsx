@@ -134,7 +134,7 @@ export default function BorrowingsPage() {
   const [intPeriodStart, setIntPeriodStart] = useState("");
   const [intPeriodEnd, setIntPeriodEnd] = useState(TODAY);
 
-  const [newType, setNewType] = useState<"loan" | "credit-card">("loan");
+  const [newType, setNewType] = useState<"loan" | "credit-card" | "personal">("loan");
   const [newLender, setNewLender] = useState("");
   const [newAmount, setNewAmount] = useState("");
   const [newRate, setNewRate] = useState("");
