@@ -4,7 +4,7 @@ import {
   LayoutDashboard, FolderKanban, ClipboardList, Receipt,
   Landmark, FileText, CreditCard, ShieldCheck, Users2,
   HardHat, TrendingUp, Settings, Activity, Lock, Menu, X,
-  Building2, PieChart, LogOut
+  Building2, PieChart, LogOut, Wallet
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type AppRole } from "@/components/AuthProvider";
