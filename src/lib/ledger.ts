@@ -66,7 +66,8 @@ export function expenseLedger(expense: { id: string; date: string; project_id?: 
 export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_amount: number; processing_fee?: number | null; bank_charges?: number | null; penalty_charges?: number | null; type: string; lender: string; project_id?: string | null }): LedgerEntry[] {
   const entries: LedgerEntry[] = [];
   const isCreditCard = b.type === "credit-card";
-  const liabilityAccount = isCreditCard ? "Credit Card Liability" : "Borrowing Liability";
+  const isPersonal = b.type === "personal";
+  const liabilityAccount = isCreditCard ? "Credit Card Liability" : isPersonal ? "Personal Borrowing Liability" : "Borrowing Liability";
 
   // Only record the cash inflow at borrowing level (no project — charges distributed via allocations)
   entries.push({
