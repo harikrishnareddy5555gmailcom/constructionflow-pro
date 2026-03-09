@@ -26,6 +26,7 @@ const SOURCES = ["Cash", "Bank Transfer", "Credit Card Withdrawal", "Borrowed Fr
 
 export default function PartnerCapitalPage() {
   const { canAdmin } = useAuth();
+  const navigate = useNavigate();
   const [partners, setPartners] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [contributions, setContributions] = useState<any[]>([]);
