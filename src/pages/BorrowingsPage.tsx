@@ -363,6 +363,10 @@ export default function BorrowingsPage() {
                     <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
+                    <Label>Borrowed By (Person Name)</Label>
+                    <Input placeholder="e.g. Rajesh Kumar" value={newBorrowedBy} onChange={e => setNewBorrowedBy(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
                     <Label>Primary Project (optional)</Label>
                     <Select value={newProjectId} onValueChange={setNewProjectId}>
                       <SelectTrigger><SelectValue placeholder="General / No project" /></SelectTrigger>
