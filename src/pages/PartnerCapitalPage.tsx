@@ -247,7 +247,7 @@ export default function PartnerCapitalPage() {
       amount,
       description: `Capital returned to ${partnerName}`,
       reference_module: "capital_returns",
-      reference_id: inserted?.id,
+      reference_id: (inserted as any)?.id,
       project_id: rProjectId || null,
     });
 
