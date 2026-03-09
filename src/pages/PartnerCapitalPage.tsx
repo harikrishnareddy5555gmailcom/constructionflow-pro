@@ -478,6 +478,9 @@ export default function PartnerCapitalPage() {
       <PageHeader title="Partner Capital" description="Track partner investments, withdrawals, interest & profit distribution">
         {canAdmin && (
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={exportSummaryPDF}>
+              <FileDown className="w-4 h-4 mr-1" /> Export PDF
+            </Button>
             {/* Add Contribution Dialog */}
             <Dialog open={contribOpen} onOpenChange={setContribOpen}>
               <DialogTrigger asChild>
