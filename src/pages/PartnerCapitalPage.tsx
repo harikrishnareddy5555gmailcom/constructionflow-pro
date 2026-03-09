@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { DataTable } from "@/components/DataTable";
 import { StatCard } from "@/components/StatCard";
@@ -11,11 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Plus, ArrowUpRight, ArrowDownLeft, RotateCcw, Wallet, TrendingUp, Users, Landmark, ArrowRight, DollarSign, Banknote } from "lucide-react";
+import { Plus, ArrowUpRight, ArrowDownLeft, RotateCcw, Wallet, TrendingUp, Users, Landmark, ArrowRight, DollarSign, Banknote, FileDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
 import { createLedgerEntry, postLedger } from "@/lib/ledger";
+import jsPDF from "jspdf";
+import "jspdf-autotable";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
