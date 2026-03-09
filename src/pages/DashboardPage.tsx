@@ -70,7 +70,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
@@ -78,6 +78,7 @@ export default function DashboardPage() {
         supabase.from("interest_entries").select("*"),
         supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
         supabase.from("money_transfers").select("*"),
+        supabase.from("payments").select("*").eq("status", "Received"),
       ]);
 
       // Calculate person balances from borrowings + transfers
