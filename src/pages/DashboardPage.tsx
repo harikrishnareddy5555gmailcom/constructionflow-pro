@@ -77,7 +77,31 @@ export default function DashboardPage() {
         supabase.from("fund_allocations").select("*"),
         supabase.from("interest_entries").select("*"),
         supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
+        supabase.from("money_transfers").select("*"),
       ]);
+
+      // Calculate person balances from borrowings + transfers
+      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number }> = {};
+      const ensurePerson = (name: string) => {
+        if (!name) return;
+        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0 };
+      };
+      (borr || []).forEach(b => {
+        if (b.borrowed_by) {
+          ensurePerson(b.borrowed_by);
+          pb[b.borrowed_by].borrowed += b.borrowed_amount;
+        }
+      });
+      (transfers || []).forEach((t: any) => {
+        ensurePerson(t.from_person);
+        ensurePerson(t.to_person);
+        if (t.purpose === "Personal Use") {
+          pb[t.to_person].personal += t.amount;
+        }
+        pb[t.from_person].given += t.amount;
+        pb[t.to_person].received += t.amount;
+      });
+      setPersonBalances(pb);
 
       // Enrich reminders with borrowing info
       if (rems && rems.length > 0) {
