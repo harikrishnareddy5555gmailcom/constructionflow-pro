@@ -82,10 +82,10 @@ export default function DashboardPage() {
       ]);
 
       // Calculate person balances from borrowings + transfers
-      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number }> = {};
+      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number }> = {};
       const ensurePerson = (name: string) => {
         if (!name) return;
-        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0 };
+        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0 };
       };
       (borr || []).forEach(b => {
         if (b.borrowed_by) {
