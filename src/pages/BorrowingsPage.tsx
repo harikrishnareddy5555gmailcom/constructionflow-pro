@@ -606,15 +606,17 @@ export default function BorrowingsPage() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 flex-wrap">
-                  {selectedBorrowing.type === "credit-card" ? <CreditCardIcon className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}
+                  {selectedBorrowing.type === "credit-card" ? <CreditCardIcon className="w-5 h-5" /> : selectedBorrowing.type === "personal" ? <HandCoins className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}
                   {selectedBorrowing.lender}
-                  <Badge variant="secondary" className="text-[10px]">{selectedBorrowing.type === "credit-card" ? "Credit Card" : "Loan"}</Badge>
+                  <Badge variant="secondary" className="text-[10px]">
+                    {selectedBorrowing.type === "credit-card" ? "Credit Card" : selectedBorrowing.type === "personal" ? "Personal Borrowing" : "Bank Loan"}
+                  </Badge>
                   {selectedBorrowing.projectName && (
                     <Badge variant="outline" className="text-xs">{selectedBorrowing.projectName}</Badge>
                   )}
                 </DialogTitle>
-                {(selectedBorrowing as any).borrowed_by && (
-                  <p className="text-xs text-muted-foreground mt-1">Borrowed by: <span className="font-medium text-foreground">{(selectedBorrowing as any).borrowed_by}</span></p>
+                {selectedBorrowing.borrowed_by && (
+                  <p className="text-xs text-muted-foreground mt-1">Borrowed by: <span className="font-medium text-foreground">{selectedBorrowing.borrowed_by}</span></p>
                 )}
               </DialogHeader>
 
