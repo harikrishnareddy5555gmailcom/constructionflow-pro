@@ -33,6 +33,7 @@ export default function ExpensesPage() {
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [filterPerson, setFilterPerson] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [editExpense, setEditExpense] = useState<any | null>(null);
 
