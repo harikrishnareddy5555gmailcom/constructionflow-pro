@@ -12,7 +12,10 @@ export type TransactionType =
   | "Retention Deduction"
   | "Retention Release"
   | "Profit Distribution"
-  | "Fund Allocation";
+  | "Fund Allocation"
+  | "Capital Contribution"
+  | "Capital Withdrawal"
+  | "Capital Return";
 
 export interface LedgerEntry {
   date: string;
@@ -264,4 +267,9 @@ export function retentionReleaseLedger(r: { id: string; date: string; project_id
     amount: r.amount,
     description: "Retention released",
   }];
+}
+
+/** Convenience: insert a single ledger entry directly */
+export async function createLedgerEntry(entry: LedgerEntry) {
+  return postLedger([entry]);
 }

@@ -4,7 +4,7 @@ import {
   LayoutDashboard, FolderKanban, ClipboardList, Receipt,
   Landmark, FileText, CreditCard, ShieldCheck, Users2,
   HardHat, TrendingUp, Settings, Activity, Lock, Menu, X,
-  Building2, PieChart, LogOut
+  Building2, PieChart, LogOut, Wallet
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type AppRole } from "@/components/AuthProvider";
@@ -27,6 +27,7 @@ const navItems: NavItem[] = [
   { label: "Payments", path: "/payments", icon: CreditCard, roles: ["admin"] },
   { label: "Retention", path: "/retention", icon: ShieldCheck, roles: ["admin"] },
   { label: "Vendors", path: "/vendors", icon: HardHat, roles: ["admin"] },
+  { label: "Partner Capital", path: "/partner-capital", icon: Wallet, roles: ["admin"] },
   { label: "Profit Sharing", path: "/profit-sharing", icon: TrendingUp, roles: ["admin"] },
   { label: "Reports", path: "/reports", icon: PieChart, roles: ["admin"] },
   { label: "Users", path: "/users", icon: Users2, roles: ["admin"] },
