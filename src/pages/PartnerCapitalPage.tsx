@@ -197,13 +197,13 @@ export default function PartnerCapitalPage() {
     const amount = Number(wAmount);
     const partnerName = getName(wPartnerId, partners);
 
-    const { error } = await supabase.from("capital_withdrawals" as any).insert({
+    const { data: inserted, error } = await supabase.from("capital_withdrawals" as any).insert({
       partner_id: wPartnerId,
       project_id: wProjectId || null,
       amount,
       date: wDate,
       notes: wNotes || null,
-    });
+    }).select().single();
     if (error) { toast.error("Failed to record withdrawal"); return; }
 
     await createLedgerEntry({
@@ -213,13 +213,15 @@ export default function PartnerCapitalPage() {
       credit_account: "Cash Account",
       amount,
       description: `Capital withdrawal by ${partnerName}`,
-      reference_module: "capital",
+      reference_module: "capital_withdrawals",
+      reference_id: inserted?.id,
       project_id: wProjectId || null,
     });
 
     toast.success("Withdrawal recorded");
     setWithdrawOpen(false);
     setWPartnerId(""); setWProjectId(""); setWAmount(""); setWNotes("");
+    setWDate(new Date().toISOString().split("T")[0]);
     fetchData();
   };
 
