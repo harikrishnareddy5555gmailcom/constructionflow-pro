@@ -268,3 +268,8 @@ export function retentionReleaseLedger(r: { id: string; date: string; project_id
     description: "Retention released",
   }];
 }
+
+/** Convenience: insert a single ledger entry directly */
+export async function createLedgerEntry(entry: LedgerEntry) {
+  return postLedger([entry]);
+}
