@@ -20,6 +20,7 @@ import VendorsPage from "./pages/VendorsPage";
 import WorkLogsPage from "./pages/WorkLogsPage";
 import ProfitSharingPage from "./pages/ProfitSharingPage";
 import PartnerCapitalPage from "./pages/PartnerCapitalPage";
+import PartnerDetailPage from "./pages/PartnerDetailPage";
 import ReportsPage from "./pages/ReportsPage";
 import UsersPage from "./pages/UsersPage";
 import PermissionsPage from "./pages/PermissionsPage";
