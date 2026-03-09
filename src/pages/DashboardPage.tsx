@@ -102,6 +102,13 @@ export default function DashboardPage() {
         pb[t.from_person].given += t.amount;
         pb[t.to_person].received += t.amount;
       });
+      // Add payment credits (bill amounts credited to person's account)
+      (payments || []).forEach((p: any) => {
+        if (p.received_by) {
+          ensurePerson(p.received_by);
+          pb[p.received_by].paymentCredits += p.amount || 0;
+        }
+      });
       setPersonBalances(pb);
 
       // Enrich reminders with borrowing info
