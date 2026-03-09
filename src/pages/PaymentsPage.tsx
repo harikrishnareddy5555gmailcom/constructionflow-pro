@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Pencil, CheckCircle, User, Calendar, Clock } from "lucide-react";
+import { Plus, Pencil, CheckCircle, User, Calendar, Clock, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { postLedger, clientPaymentLedger, deleteLedgerByRef } from "@/lib/ledger";
@@ -26,6 +26,7 @@ export default function PaymentsPage() {
   const [pAmount, setPAmount] = useState("");
   const [pDate, setPDate] = useState(new Date().toISOString().split("T")[0]);
   const [pStatus, setPStatus] = useState("Received");
+  const [pReceivedBy, setPReceivedBy] = useState("");
 
   // Edit dialog
   const [editPayment, setEditPayment] = useState<any | null>(null);
@@ -57,6 +58,7 @@ export default function PaymentsPage() {
       date: pDate,
       status: pStatus,
       added_by: profileName || "Unknown",
+      received_by: pReceivedBy || null,
     } as any).select().single();
     if (error || !data) { toast.error("Failed to record payment"); return; }
     if (pStatus === "Received") {
@@ -68,7 +70,7 @@ export default function PaymentsPage() {
     }
     toast.success("Payment recorded");
     setAddOpen(false);
-    setPBill(""); setPAmount(""); setPProjectId("");
+    setPBill(""); setPAmount(""); setPProjectId(""); setPReceivedBy("");
     fetchData();
   };
 
@@ -132,6 +134,16 @@ export default function PaymentsPage() {
                   <div className="space-y-1.5"><Label>Bill #</Label><Input placeholder="BILL-001" value={pBill} onChange={e => setPBill(e.target.value)} /></div>
                   <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" value={pAmount} onChange={e => setPAmount(e.target.value)} /></div>
                 </div>
+                <div className="space-y-1.5">
+                  <Label>Credited To (Who received the money?)</Label>
+                  <Select value={pReceivedBy} onValueChange={setPReceivedBy}>
+                    <SelectTrigger><SelectValue placeholder="Select person" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Hari">Hari</SelectItem>
+                      <SelectItem value="Sudheer">Sudheer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5"><Label>Date</Label><Input type="date" value={pDate} onChange={e => setPDate(e.target.value)} /></div>
                   <div className="space-y-1.5">
@@ -194,6 +206,12 @@ export default function PaymentsPage() {
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />{p.date || "—"}
                       </span>
+                      {p.received_by && (
+                        <span className="flex items-center gap-1">
+                          <Wallet className="w-3 h-3 text-accent-foreground" />
+                          <span className="font-medium">Credited to {p.received_by}</span>
+                        </span>
+                      )}
                       {p.added_by && (
                         <span className="flex items-center gap-1">
                           <User className="w-3 h-3 text-primary" />

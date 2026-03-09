@@ -1,0 +1,1 @@
+ALTER TABLE public.payments ADD COLUMN received_by text DEFAULT NULL;

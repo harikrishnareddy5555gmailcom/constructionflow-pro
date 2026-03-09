@@ -58,7 +58,7 @@ export default function DashboardPage() {
   const [borrowingDetails, setBorrowingDetails] = useState<any[]>([]);
   const [fundAllocations, setFundAllocations] = useState<any[]>([]);
   const [reminders, setReminders] = useState<any[]>([]);
-  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number }>>({});
+  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number }>>({});
   const [totals, setTotals] = useState({
     expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
     clientPayments: 0, retentionReleased: 0,
@@ -70,7 +70,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
@@ -78,13 +78,14 @@ export default function DashboardPage() {
         supabase.from("interest_entries").select("*"),
         supabase.from("borrowing_reminders").select("*").eq("is_active", true).order("due_day"),
         supabase.from("money_transfers").select("*"),
+        supabase.from("payments").select("*").eq("status", "Received"),
       ]);
 
       // Calculate person balances from borrowings + transfers
-      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number }> = {};
+      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number }> = {};
       const ensurePerson = (name: string) => {
         if (!name) return;
-        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0 };
+        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0 };
       };
       (borr || []).forEach(b => {
         if (b.borrowed_by) {
@@ -100,6 +101,13 @@ export default function DashboardPage() {
         }
         pb[t.from_person].given += t.amount;
         pb[t.to_person].received += t.amount;
+      });
+      // Add payment credits (bill amounts credited to person's account)
+      (payments || []).forEach((p: any) => {
+        if (p.received_by) {
+          ensurePerson(p.received_by);
+          pb[p.received_by].paymentCredits += p.amount || 0;
+        }
       });
       setPersonBalances(pb);
 
@@ -372,7 +380,7 @@ export default function DashboardPage() {
           <CardContent className="pt-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {Object.entries(personBalances).map(([name, bal]) => {
-                const holding = bal.borrowed + bal.received - bal.given;
+                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given;
                 return (
                   <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
                     <div className="flex items-center gap-2">
@@ -382,6 +390,12 @@ export default function DashboardPage() {
                       <span className="font-semibold text-sm">{name}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
+                      {bal.paymentCredits > 0 && (
+                        <div className="p-2 rounded-lg bg-accent/10 col-span-2">
+                          <p className="text-muted-foreground text-[10px]">Bill Payments Credited</p>
+                          <p className="font-bold text-accent-foreground">{fmt(bal.paymentCredits)}</p>
+                        </div>
+                      )}
                       {bal.borrowed > 0 && (
                         <div className="p-2 rounded-lg bg-muted/50">
                           <p className="text-muted-foreground text-[10px]">Borrowed</p>
@@ -390,7 +404,7 @@ export default function DashboardPage() {
                       )}
                       {bal.received > 0 && (
                         <div className="p-2 rounded-lg bg-success/5">
-                          <p className="text-muted-foreground text-[10px]">Received</p>
+                          <p className="text-muted-foreground text-[10px]">Received (Transfers)</p>
                           <p className="font-bold text-success">{fmt(bal.received)}</p>
                         </div>
                       )}
@@ -412,6 +426,7 @@ export default function DashboardPage() {
                         <span className="text-xs text-muted-foreground">Net Holding</span>
                         <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
                       </div>
+                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given</p>
                     </div>
                   </div>
                 );
