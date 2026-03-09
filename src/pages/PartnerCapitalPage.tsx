@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { DataTable } from "@/components/DataTable";
 import { StatCard } from "@/components/StatCard";
@@ -11,11 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Plus, ArrowUpRight, ArrowDownLeft, RotateCcw, Wallet, TrendingUp, Users, Landmark, ArrowRight, DollarSign, Banknote } from "lucide-react";
+import { Plus, ArrowUpRight, ArrowDownLeft, RotateCcw, Wallet, TrendingUp, Users, Landmark, ArrowRight, DollarSign, Banknote, FileDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
 import { createLedgerEntry, postLedger } from "@/lib/ledger";
+import jsPDF from "jspdf";
+import "jspdf-autotable";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
@@ -23,6 +26,7 @@ const SOURCES = ["Cash", "Bank Transfer", "Credit Card Withdrawal", "Borrowed Fr
 
 export default function PartnerCapitalPage() {
   const { canAdmin } = useAuth();
+  const navigate = useNavigate();
   const [partners, setPartners] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [contributions, setContributions] = useState<any[]>([]);
@@ -375,6 +379,49 @@ export default function PartnerCapitalPage() {
     fetchData();
   };
 
+  const fmtPdf = (n: number) => "Rs " + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+
+  const exportSummaryPDF = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text("Partner Capital Summary", 14, 20);
+    doc.setFontSize(10);
+    doc.text(`Generated: ${new Date().toLocaleDateString("en-IN")}`, 14, 28);
+
+    (doc as any).autoTable({
+      startY: 36,
+      head: [["Partner", "Invested", "Withdrawn", "Returned", "Interest Cost", "Profit Earned", "Balance"]],
+      body: partnerSummaries.map(p => [
+        p.name, fmtPdf(p.totalInvested), fmtPdf(p.totalWithdrawn), fmtPdf(p.totalReturned),
+        fmtPdf(p.totalInterestCost), fmtPdf(p.totalProfitEarned), fmtPdf(p.currentBalance),
+      ]),
+      foot: [["Total", fmtPdf(totalCapital), fmtPdf(totalWithdrawnAll), "", fmtPdf(totalInterest), "", fmtPdf(totalBalance)]],
+      theme: "grid",
+      headStyles: { fillColor: [41, 128, 185] },
+      footStyles: { fillColor: [52, 73, 94], textColor: 255 },
+    });
+
+    // Money flow per project
+    moneyFlow.forEach(flow => {
+      const lastY = (doc as any).lastAutoTable.finalY + 10;
+      if (lastY > 250) doc.addPage();
+      const startY = lastY > 250 ? 20 : lastY;
+      doc.setFontSize(12);
+      doc.text(`${flow.projectName} — In: ${fmtPdf(flow.totalIn)} | Out: ${fmtPdf(flow.totalOut)} | Profit: ${fmtPdf(flow.profit)}`, 14, startY);
+      (doc as any).autoTable({
+        startY: startY + 4,
+        head: [["Date", "Type", "Debit", "Credit", "Amount"]],
+        body: flow.entries.map((e: any) => [e.date, e.transaction_type, e.debit_account, e.credit_account, fmtPdf(Number(e.amount))]),
+        theme: "grid",
+        headStyles: { fillColor: [41, 128, 185] },
+        styles: { fontSize: 7 },
+      });
+    });
+
+    doc.save("partner-capital-summary.pdf");
+    toast.success("PDF exported");
+  };
+
   const contribRows = contributions.map((c: any) => ({
     ...c,
     partnerName: getName(c.partner_id, partners),
@@ -431,6 +478,9 @@ export default function PartnerCapitalPage() {
       <PageHeader title="Partner Capital" description="Track partner investments, withdrawals, interest & profit distribution">
         {canAdmin && (
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={exportSummaryPDF}>
+              <FileDown className="w-4 h-4 mr-1" /> Export PDF
+            </Button>
             {/* Add Contribution Dialog */}
             <Dialog open={contribOpen} onOpenChange={setContribOpen}>
               <DialogTrigger asChild>
@@ -666,7 +716,11 @@ export default function PartnerCapitalPage() {
                 <tbody>
                   {summaryRows.map(row => (
                     <tr key={row.id} className="border-b border-border/50">
-                      <td className="py-2.5 pr-4 font-medium">{row.name}</td>
+                      <td className="py-2.5 pr-4 font-medium">
+                        <button className="text-primary hover:underline cursor-pointer" onClick={() => navigate(`/partner-capital/${row.id}`)}>
+                          {row.name}
+                        </button>
+                      </td>
                       <td className="py-2.5 pr-4 text-right text-primary">{row.investedDisplay}</td>
                       <td className="py-2.5 pr-4 text-right text-destructive">{row.withdrawnDisplay}</td>
                       <td className="py-2.5 pr-4 text-right text-muted-foreground">{row.returnedDisplay}</td>
