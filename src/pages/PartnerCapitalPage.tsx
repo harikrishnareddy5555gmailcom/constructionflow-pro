@@ -60,7 +60,7 @@ export default function PartnerCapitalPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: ie }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: ie }, { data: le }] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("capital_contributions" as any).select("*").order("date", { ascending: false }),
@@ -68,6 +68,7 @@ export default function PartnerCapitalPage() {
       supabase.from("capital_returns" as any).select("*").order("date", { ascending: false }),
       supabase.from("profit_shares").select("*"),
       supabase.from("interest_entries").select("*"),
+      supabase.from("ledger_entries").select("*"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
@@ -76,6 +77,7 @@ export default function PartnerCapitalPage() {
     setReturns(ret || []);
     setProfitShares(ps || []);
     setInterestEntries(ie || []);
+    setLedgerEntries(le || []);
     setLoading(false);
   };
 
