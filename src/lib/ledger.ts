@@ -79,7 +79,7 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
     debit_account: "Cash Account",
     credit_account: liabilityAccount,
     amount: b.borrowed_amount,
-    description: `${isCreditCard ? "Credit card" : "Loan"} from ${b.lender}`,
+    description: `${isCreditCard ? "Credit card" : isPersonal ? "Personal borrowing" : "Loan"} from ${b.lender}`,
   });
 
   // Charges are recorded at borrowing level (general) — they get proportionally attributed
