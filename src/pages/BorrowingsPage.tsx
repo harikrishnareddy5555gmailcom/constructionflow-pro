@@ -545,15 +545,15 @@ export default function BorrowingsPage() {
                   <div className="flex items-center gap-3 sm:min-w-[200px]">
                     <div className={cn(
                       "w-10 h-10 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold",
-                      b.type === "credit-card" ? "bg-accent/10 text-accent" : "bg-primary/10 text-primary"
+                      b.type === "credit-card" ? "bg-accent/10 text-accent" : b.type === "personal" ? "bg-warning/10 text-warning" : "bg-primary/10 text-primary"
                     )}>
-                      {b.type === "credit-card" ? <CreditCardIcon className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
+                      {b.type === "credit-card" ? <CreditCardIcon className="w-4 h-4" /> : b.type === "personal" ? <HandCoins className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{b.lender}</p>
                       <p className="text-xs text-muted-foreground truncate">
-                        {(b as any).borrowed_by ? `By: ${(b as any).borrowed_by} • ` : ""}
-                        {b.type === "credit-card" ? "Credit Card" : "Loan"} • {b.projectName || "General"}
+                        {b.borrowed_by ? `By: ${b.borrowed_by} • ` : ""}
+                        {b.type === "credit-card" ? "Credit Card" : b.type === "personal" ? "Personal" : "Bank Loan"} • {b.projectName || "General"}
                       </p>
                     </div>
                   </div>
