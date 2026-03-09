@@ -684,6 +684,7 @@ export type Database = {
           edited_by: string | null
           id: string
           project_id: string | null
+          received_by: string | null
           status: string | null
           updated_at: string
         }
@@ -697,6 +698,7 @@ export type Database = {
           edited_by?: string | null
           id?: string
           project_id?: string | null
+          received_by?: string | null
           status?: string | null
           updated_at?: string
         }
@@ -710,6 +712,7 @@ export type Database = {
           edited_by?: string | null
           id?: string
           project_id?: string | null
+          received_by?: string | null
           status?: string | null
           updated_at?: string
         }
