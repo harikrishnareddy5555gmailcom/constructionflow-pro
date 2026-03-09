@@ -546,12 +546,28 @@ export default function DashboardPage() {
               </div>
               <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
 
-              {/* Step 4: Current holdings */}
+              {/* Step 4: Expenses spent */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-destructive/5 border border-destructive/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Expenses Spent</p>
+                <p className="text-lg font-bold text-destructive mt-1">
+                  {fmt(Object.values(personBalances).reduce((s, b) => s + b.expenses, 0))}
+                </p>
+                <div className="flex justify-center gap-4 mt-2">
+                  {Object.entries(personBalances).filter(([_, b]) => b.expenses > 0).map(([name, b]) => (
+                    <Badge key={name} variant="outline" className="bg-destructive/10 text-destructive border-destructive/20">
+                      {name}: {fmt(b.expenses)}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
+
+              {/* Step 5: Current holdings */}
               <div className="w-full max-w-lg p-3 rounded-xl bg-accent/5 border border-accent/20 text-center">
-                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Current Net Holding</p>
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 5 — Current Net Holding</p>
                 <div className="flex justify-center gap-6 mt-2">
                   {Object.entries(personBalances).map(([name, b]) => {
-                    const holding = b.paymentCredits + b.borrowed + b.received - b.given;
+                    const holding = b.paymentCredits + b.borrowed + b.received - b.given - b.expenses;
                     return (
                       <div key={name} className="text-center">
                         <div className={cn("w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg mx-auto",
