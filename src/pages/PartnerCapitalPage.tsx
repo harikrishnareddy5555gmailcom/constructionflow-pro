@@ -230,13 +230,13 @@ export default function PartnerCapitalPage() {
     const amount = Number(rAmount);
     const partnerName = getName(rPartnerId, partners);
 
-    const { error } = await supabase.from("capital_returns" as any).insert({
+    const { data: inserted, error } = await supabase.from("capital_returns" as any).insert({
       partner_id: rPartnerId,
       project_id: rProjectId || null,
       amount,
       date: rDate,
       notes: rNotes || null,
-    });
+    }).select().single();
     if (error) { toast.error("Failed to record capital return"); return; }
 
     await createLedgerEntry({
@@ -246,13 +246,15 @@ export default function PartnerCapitalPage() {
       credit_account: "Cash Account",
       amount,
       description: `Capital returned to ${partnerName}`,
-      reference_module: "capital",
+      reference_module: "capital_returns",
+      reference_id: inserted?.id,
       project_id: rProjectId || null,
     });
 
     toast.success("Capital return recorded");
     setReturnOpen(false);
     setRPartnerId(""); setRProjectId(""); setRAmount(""); setRNotes("");
+    setRDate(new Date().toISOString().split("T")[0]);
     fetchData();
   };
 
