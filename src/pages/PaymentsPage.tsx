@@ -134,6 +134,16 @@ export default function PaymentsPage() {
                   <div className="space-y-1.5"><Label>Bill #</Label><Input placeholder="BILL-001" value={pBill} onChange={e => setPBill(e.target.value)} /></div>
                   <div className="space-y-1.5"><Label>Amount (₹)</Label><Input type="number" value={pAmount} onChange={e => setPAmount(e.target.value)} /></div>
                 </div>
+                <div className="space-y-1.5">
+                  <Label>Credited To (Who received the money?)</Label>
+                  <Select value={pReceivedBy} onValueChange={setPReceivedBy}>
+                    <SelectTrigger><SelectValue placeholder="Select person" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Hari">Hari</SelectItem>
+                      <SelectItem value="Sudheer">Sudheer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5"><Label>Date</Label><Input type="date" value={pDate} onChange={e => setPDate(e.target.value)} /></div>
                   <div className="space-y-1.5">
