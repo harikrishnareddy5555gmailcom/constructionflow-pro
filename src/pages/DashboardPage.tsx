@@ -398,7 +398,7 @@ export default function DashboardPage() {
           <CardContent className="pt-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {Object.entries(personBalances).map(([name, bal]) => {
-                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given;
+                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given - bal.expenses;
                 return (
                   <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
                     <div className="flex items-center gap-2">
@@ -406,6 +406,10 @@ export default function DashboardPage() {
                         {name.charAt(0).toUpperCase()}
                       </div>
                       <span className="font-semibold text-sm">{name}</span>
+                      <Button variant="ghost" size="sm" className="ml-auto text-[10px] h-6 px-2"
+                        onClick={() => setShowHistory(showHistory === name ? null : name)}>
+                        {showHistory === name ? "Hide" : "History"}
+                      </Button>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       {bal.paymentCredits > 0 && (
@@ -432,6 +436,12 @@ export default function DashboardPage() {
                           <p className="font-bold text-destructive">{fmt(bal.given)}</p>
                         </div>
                       )}
+                      {bal.expenses > 0 && (
+                        <div className="p-2 rounded-lg bg-destructive/5">
+                          <p className="text-muted-foreground text-[10px]">Expenses Spent</p>
+                          <p className="font-bold text-destructive">{fmt(bal.expenses)}</p>
+                        </div>
+                      )}
                       {bal.personal > 0 && (
                         <div className="p-2 rounded-lg bg-warning/5">
                           <p className="text-muted-foreground text-[10px]">Personal Use</p>
@@ -444,8 +454,31 @@ export default function DashboardPage() {
                         <span className="text-xs text-muted-foreground">Net Holding</span>
                         <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
                       </div>
-                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given</p>
+                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given − Expenses</p>
                     </div>
+
+                    {/* Transaction History */}
+                    {showHistory === name && (
+                      <div className="pt-2 border-t space-y-1 max-h-60 overflow-y-auto">
+                        <p className="text-[10px] font-semibold text-muted-foreground uppercase">Transaction History</p>
+                        {personTransactions.filter(t => t.name === name).map((t, i) => (
+                          <div key={i} className="flex items-center gap-2 py-1.5 px-2 rounded-lg bg-muted/30 text-xs">
+                            <div className={cn("w-1.5 h-1.5 rounded-full shrink-0", t.direction === "in" ? "bg-success" : "bg-destructive")} />
+                            <div className="flex-1 min-w-0">
+                              <span className="font-medium">{t.type}</span>
+                              <span className="text-muted-foreground ml-1 truncate">— {t.detail}</span>
+                            </div>
+                            <span className="text-[10px] text-muted-foreground shrink-0">{t.date}</span>
+                            <span className={cn("font-bold shrink-0", t.direction === "in" ? "text-success" : "text-destructive")}>
+                              {t.direction === "in" ? "+" : "−"}{fmt(t.amount)}
+                            </span>
+                          </div>
+                        ))}
+                        {personTransactions.filter(t => t.name === name).length === 0 && (
+                          <p className="text-xs text-muted-foreground text-center py-2">No transactions yet</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
