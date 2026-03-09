@@ -26,6 +26,7 @@ export default function PaymentsPage() {
   const [pAmount, setPAmount] = useState("");
   const [pDate, setPDate] = useState(new Date().toISOString().split("T")[0]);
   const [pStatus, setPStatus] = useState("Received");
+  const [pReceivedBy, setPReceivedBy] = useState("");
 
   // Edit dialog
   const [editPayment, setEditPayment] = useState<any | null>(null);
