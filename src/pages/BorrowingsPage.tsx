@@ -351,10 +351,11 @@ export default function BorrowingsPage() {
             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Add Borrowing</DialogTitle></DialogHeader>
               <div className="grid gap-4 py-4">
-                <Tabs value={newType} onValueChange={(v) => setNewType(v as "loan" | "credit-card")}>
+                <Tabs value={newType} onValueChange={(v) => setNewType(v as "loan" | "credit-card" | "personal")}>
                   <TabsList className="w-full">
-                    <TabsTrigger value="loan" className="flex-1">Bank / Personal Loan</TabsTrigger>
+                    <TabsTrigger value="loan" className="flex-1">Bank Loan</TabsTrigger>
                     <TabsTrigger value="credit-card" className="flex-1">Credit Card</TabsTrigger>
+                    <TabsTrigger value="personal" className="flex-1">Personal</TabsTrigger>
                   </TabsList>
                 </Tabs>
                 <div className="space-y-3">
