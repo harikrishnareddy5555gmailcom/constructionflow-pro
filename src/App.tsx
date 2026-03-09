@@ -13,6 +13,7 @@ import ProjectsPage from "./pages/ProjectsPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ExpensesPage from "./pages/ExpensesPage";
 import BorrowingsPage from "./pages/BorrowingsPage";
+import MoneyTransfersPage from "./pages/MoneyTransfersPage";
 import BillingPage from "./pages/BillingPage";
 import PaymentsPage from "./pages/PaymentsPage";
 import RetentionPage from "./pages/RetentionPage";
