@@ -19,6 +19,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { User } from "lucide-react";
 
 const projectStatusColors: Record<string, string> = {
   "In Progress": "hsl(200, 80%, 45%)",
