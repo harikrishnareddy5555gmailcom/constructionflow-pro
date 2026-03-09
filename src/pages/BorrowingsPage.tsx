@@ -109,7 +109,7 @@ function MiniStat({ label, value, color = "text-foreground" }: { label: string; 
 }
 
 export default function BorrowingsPage() {
-  const { canAdmin } = useAuth();
+  const { canAdmin, profileName } = useAuth();
   const [borrowings, setBorrowings] = useState<BorrowingWithDetails[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
