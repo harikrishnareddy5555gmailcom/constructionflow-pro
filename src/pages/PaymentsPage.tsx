@@ -58,6 +58,7 @@ export default function PaymentsPage() {
       date: pDate,
       status: pStatus,
       added_by: profileName || "Unknown",
+      received_by: pReceivedBy || null,
     } as any).select().single();
     if (error || !data) { toast.error("Failed to record payment"); return; }
     if (pStatus === "Received") {
