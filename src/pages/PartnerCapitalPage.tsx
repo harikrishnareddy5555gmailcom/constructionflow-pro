@@ -214,7 +214,7 @@ export default function PartnerCapitalPage() {
       amount,
       description: `Capital withdrawal by ${partnerName}`,
       reference_module: "capital_withdrawals",
-      reference_id: inserted?.id,
+      reference_id: (inserted as any)?.id,
       project_id: wProjectId || null,
     });
 
