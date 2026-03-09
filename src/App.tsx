@@ -58,6 +58,7 @@ const App = () => (
               <Route path="/vendors" element={<RoleGuard allowedRoles={["admin"]}><VendorsPage /></RoleGuard>} />
               <Route path="/borrowings" element={<RoleGuard allowedRoles={["admin"]}><BorrowingsPage /></RoleGuard>} />
               <Route path="/partner-capital" element={<RoleGuard allowedRoles={["admin"]}><PartnerCapitalPage /></RoleGuard>} />
+              <Route path="/partner-capital/:id" element={<RoleGuard allowedRoles={["admin"]}><PartnerDetailPage /></RoleGuard>} />
               <Route path="/profit-sharing" element={<RoleGuard allowedRoles={["admin"]}><ProfitSharingPage /></RoleGuard>} />
               <Route path="/reports" element={<RoleGuard allowedRoles={["admin"]}><ReportsPage /></RoleGuard>} />
               <Route path="/users" element={<RoleGuard allowedRoles={["admin"]}><UsersPage /></RoleGuard>} />
