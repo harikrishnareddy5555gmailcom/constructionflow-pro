@@ -86,17 +86,27 @@ export default function PartnerCapitalPage() {
   useEffect(() => { fetchData(); }, []);
 
   // Calculate project-level profit from ledger
+  // Calculate project-level profit from ledger
+  // Revenue = Client Bill + Retention Deduction (accrual basis - when bill is raised)
+  // Client Payment & Retention Release are just cash collections, NOT new revenue
   const projectProfits = useMemo(() => {
-    const map: Record<string, { revenue: number; costs: number; profit: number }> = {};
+    const map: Record<string, { revenue: number; costs: number; profit: number; cashIn: number; cashOut: number }> = {};
     ledgerEntries.forEach((e: any) => {
       const pid = e.project_id;
       if (!pid) return;
-      if (!map[pid]) map[pid] = { revenue: 0, costs: 0, profit: 0 };
-      if (["Client Payment", "Retention Release", "Client Bill"].includes(e.transaction_type)) {
+      if (!map[pid]) map[pid] = { revenue: 0, costs: 0, profit: 0, cashIn: 0, cashOut: 0 };
+      // Revenue (accrual): bill raised = payable + retention
+      if (["Client Bill", "Retention Deduction"].includes(e.transaction_type)) {
         map[pid].revenue += Number(e.amount || 0);
       }
-      if (["Expense", "Vendor Payment", "Borrowing Interest", "Fund Allocation"].includes(e.transaction_type)) {
+      // Cash inflows (for tracking)
+      if (["Client Payment", "Retention Release", "Capital Contribution"].includes(e.transaction_type)) {
+        map[pid].cashIn += Number(e.amount || 0);
+      }
+      // Costs
+      if (["Expense", "Vendor Payment", "Borrowing Interest"].includes(e.transaction_type)) {
         map[pid].costs += Number(e.amount || 0);
+        map[pid].cashOut += Number(e.amount || 0);
       }
     });
     Object.keys(map).forEach(pid => {
