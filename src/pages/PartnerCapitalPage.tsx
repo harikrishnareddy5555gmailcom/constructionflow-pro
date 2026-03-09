@@ -422,6 +422,7 @@ export default function PartnerCapitalPage() {
     toast.success("PDF exported");
   };
 
+  const contribRows = contributions.map((c: any) => ({
     ...c,
     partnerName: getName(c.partner_id, partners),
     projectName: getName(c.project_id, projects),
