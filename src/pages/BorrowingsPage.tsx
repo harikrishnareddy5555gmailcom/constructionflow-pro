@@ -360,8 +360,8 @@ export default function BorrowingsPage() {
                 </Tabs>
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <Label>{newType === "credit-card" ? "Credit Card Name" : "Lender Name"}</Label>
-                    <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
+                    <Label>{newType === "credit-card" ? "Credit Card Name" : newType === "personal" ? "Person Name" : "Bank / Lender Name"}</Label>
+                    <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : newType === "personal" ? "e.g. Ramesh" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Borrowed By (Person Name)</Label>
