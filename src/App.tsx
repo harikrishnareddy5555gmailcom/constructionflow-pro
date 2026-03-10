@@ -27,6 +27,7 @@ import UsersPage from "./pages/UsersPage";
 import PermissionsPage from "./pages/PermissionsPage";
 import ActivityLogPage from "./pages/ActivityLogPage";
 import SettingsPage from "./pages/SettingsPage";
+import ContractsPage from "./pages/ContractsPage";
 import InstallPage from "./pages/InstallPage";
 import NotFound from "./pages/NotFound";
 
