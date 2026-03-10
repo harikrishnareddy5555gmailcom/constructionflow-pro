@@ -347,6 +347,54 @@ export type Database = {
           },
         ]
       }
+      contract_payments: {
+        Row: {
+          amount: number
+          contract_id: string
+          created_at: string
+          date: string
+          id: string
+          notes: string | null
+          paid_by_partner_id: string | null
+          payment_type: string
+        }
+        Insert: {
+          amount?: number
+          contract_id: string
+          created_at?: string
+          date: string
+          id?: string
+          notes?: string | null
+          paid_by_partner_id?: string | null
+          payment_type?: string
+        }
+        Update: {
+          amount?: number
+          contract_id?: string
+          created_at?: string
+          date?: string
+          id?: string
+          notes?: string | null
+          paid_by_partner_id?: string | null
+          payment_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_payments_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "work_contracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_payments_paid_by_partner_id_fkey"
+            columns: ["paid_by_partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       equipment_rentals: {
         Row: {
           advance_paid: number | null
@@ -411,6 +459,7 @@ export type Database = {
           edited_at: string | null
           edited_by: string | null
           id: string
+          paid_by_partner_id: string | null
           project_id: string | null
           updated_at: string
         }
@@ -424,6 +473,7 @@ export type Database = {
           edited_at?: string | null
           edited_by?: string | null
           id?: string
+          paid_by_partner_id?: string | null
           project_id?: string | null
           updated_at?: string
         }
@@ -437,10 +487,18 @@ export type Database = {
           edited_at?: string | null
           edited_by?: string | null
           id?: string
+          paid_by_partner_id?: string | null
           project_id?: string | null
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "expenses_paid_by_partner_id_fkey"
+            columns: ["paid_by_partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "expenses_project_id_fkey"
             columns: ["project_id"]
@@ -992,6 +1050,94 @@ export type Database = {
           work_type?: string | null
         }
         Relationships: []
+      }
+      work_contracts: {
+        Row: {
+          contract_name: string
+          contractor_name: string
+          created_at: string
+          id: string
+          notes: string | null
+          project_id: string | null
+          rate_per_unit: number
+          status: string | null
+          unit_type: string
+          updated_at: string
+          work_type: string | null
+        }
+        Insert: {
+          contract_name: string
+          contractor_name: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          project_id?: string | null
+          rate_per_unit?: number
+          status?: string | null
+          unit_type?: string
+          updated_at?: string
+          work_type?: string | null
+        }
+        Update: {
+          contract_name?: string
+          contractor_name?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          project_id?: string | null
+          rate_per_unit?: number
+          status?: string | null
+          unit_type?: string
+          updated_at?: string
+          work_type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_contracts_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_entries: {
+        Row: {
+          amount: number
+          contract_id: string
+          created_at: string
+          date: string
+          id: string
+          notes: string | null
+          quantity: number
+        }
+        Insert: {
+          amount?: number
+          contract_id: string
+          created_at?: string
+          date: string
+          id?: string
+          notes?: string | null
+          quantity?: number
+        }
+        Update: {
+          amount?: number
+          contract_id?: string
+          created_at?: string
+          date?: string
+          id?: string
+          notes?: string | null
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_entries_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "work_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       work_log_images: {
         Row: {
