@@ -27,6 +27,7 @@ import UsersPage from "./pages/UsersPage";
 import PermissionsPage from "./pages/PermissionsPage";
 import ActivityLogPage from "./pages/ActivityLogPage";
 import SettingsPage from "./pages/SettingsPage";
+import ContractsPage from "./pages/ContractsPage";
 import InstallPage from "./pages/InstallPage";
 import NotFound from "./pages/NotFound";
 
@@ -57,6 +58,7 @@ const App = () => (
               <Route path="/payments" element={<RoleGuard allowedRoles={["admin"]}><PaymentsPage /></RoleGuard>} />
               <Route path="/retention" element={<RoleGuard allowedRoles={["admin"]}><RetentionPage /></RoleGuard>} />
               <Route path="/vendors" element={<RoleGuard allowedRoles={["admin"]}><VendorsPage /></RoleGuard>} />
+              <Route path="/contracts" element={<RoleGuard allowedRoles={["admin"]}><ContractsPage /></RoleGuard>} />
               <Route path="/borrowings" element={<RoleGuard allowedRoles={["admin"]}><BorrowingsPage /></RoleGuard>} />
               <Route path="/money-transfers" element={<RoleGuard allowedRoles={["admin"]}><MoneyTransfersPage /></RoleGuard>} />
               <Route path="/partner-capital" element={<RoleGuard allowedRoles={["admin"]}><PartnerCapitalPage /></RoleGuard>} />

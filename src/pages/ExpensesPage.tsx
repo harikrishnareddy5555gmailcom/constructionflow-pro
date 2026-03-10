@@ -31,6 +31,7 @@ export default function ExpensesPage() {
   const { canEdit, canAdmin, profileName } = useAuth();
   const [expenses, setExpenses] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterPerson, setFilterPerson] = useState("all");
@@ -43,58 +44,66 @@ export default function ExpensesPage() {
   const [eDescription, setEDescription] = useState("");
   const [eAmount, setEAmount] = useState("");
   const [eDate, setEDate] = useState(new Date().toISOString().split("T")[0]);
+  const [ePaidByPartnerId, setEPaidByPartnerId] = useState("");
 
   // Edit form state
   const [editDescription, setEditDescription] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
   const [editCategory, setEditCategory] = useState("");
+  const [editPaidByPartnerId, setEditPaidByPartnerId] = useState("");
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: exp }, { data: proj }] = await Promise.all([
+    const [{ data: exp }, { data: proj }, { data: part }] = await Promise.all([
       supabase.from("expenses").select("*").order("date", { ascending: false }),
       supabase.from("projects").select("id, name"),
+      supabase.from("partners").select("id, name").order("name"),
     ]);
     setProjects(proj || []);
+    setPartners(part || []);
+    const partMap = Object.fromEntries((part || []).map(p => [p.id, p.name]));
     setExpenses((exp || []).map(e => ({
       ...e,
       projectName: (proj || []).find(p => p.id === e.project_id)?.name || "—",
+      partnerName: e.paid_by_partner_id ? partMap[e.paid_by_partner_id] : e.added_by,
     })));
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, []);
 
-  // Get unique person names for filter
-  const personNames = [...new Set(expenses.map(e => e.added_by).filter(Boolean))];
+  const personNames = [...new Set(expenses.map(e => e.partnerName || e.added_by).filter(Boolean))];
 
   const filtered = expenses.filter(
     (e) => {
       const matchesSearch = (e.description || "").toLowerCase().includes(search.toLowerCase()) ||
         (e.projectName || "").toLowerCase().includes(search.toLowerCase()) ||
         (e.category || "").toLowerCase().includes(search.toLowerCase()) ||
-        (e.added_by || "").toLowerCase().includes(search.toLowerCase());
-      const matchesPerson = filterPerson === "all" || e.added_by === filterPerson;
+        (e.partnerName || e.added_by || "").toLowerCase().includes(search.toLowerCase());
+      const matchesPerson = filterPerson === "all" || (e.partnerName || e.added_by) === filterPerson;
       return matchesSearch && matchesPerson;
     }
   );
 
   const handleAdd = async () => {
     if (!eAmount || Number(eAmount) <= 0) { toast.error("Enter valid amount"); return; }
+    if (!ePaidByPartnerId) { toast.error("Select who paid this expense"); return; }
+    const partnerName = partners.find(p => p.id === ePaidByPartnerId)?.name || profileName || "Unknown";
     const { data, error } = await supabase.from("expenses").insert({
       project_id: eProjectId || null,
       category: eCategory || null,
       description: eDescription || null,
       amount: Number(eAmount),
       date: eDate,
-      added_by: profileName || "Unknown",
+      added_by: partnerName,
+      paid_by_partner_id: ePaidByPartnerId || null,
     } as any).select().single();
     if (error || !data) { toast.error("Failed to add expense"); return; }
     await postLedger(expenseLedger(data));
     toast.success("Expense added");
     setAddOpen(false);
-    setEDescription(""); setEAmount(""); setEProjectId(""); setECategory("");
+    setEDescription(""); setEAmount(""); setEProjectId(""); setECategory(""); setEPaidByPartnerId("");
     fetchData();
   };
 
@@ -104,10 +113,12 @@ export default function ExpensesPage() {
     setEditAmount(String(exp.amount));
     setEditDate(exp.date);
     setEditCategory(exp.category || "");
+    setEditPaidByPartnerId(exp.paid_by_partner_id || "");
   };
 
   const handleEdit = async () => {
     if (!editExpense || !editAmount || Number(editAmount) <= 0) { toast.error("Enter valid amount"); return; }
+    const partnerName = editPaidByPartnerId ? partners.find(p => p.id === editPaidByPartnerId)?.name : editExpense.added_by;
     const { error } = await supabase.from("expenses").update({
       description: editDescription || null,
       amount: Number(editAmount),
@@ -115,9 +126,10 @@ export default function ExpensesPage() {
       category: editCategory || null,
       edited_by: profileName || "Unknown",
       edited_at: new Date().toISOString(),
+      paid_by_partner_id: editPaidByPartnerId || null,
+      added_by: partnerName || editExpense.added_by,
     } as any).eq("id", editExpense.id);
     if (error) { toast.error("Failed to update expense"); return; }
-    // Refresh ledger
     await deleteLedgerByRef("expenses", editExpense.id);
     await postLedger(expenseLedger({ ...editExpense, amount: Number(editAmount), date: editDate }));
     toast.success("Expense updated");
@@ -129,7 +141,7 @@ export default function ExpensesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Expenses" description="Track all project expenses with full audit trail">
+      <PageHeader title="Expenses" description="Track all project expenses — every expense records WHO PAID">
         {canEdit && (
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <DialogTrigger asChild>
@@ -138,9 +150,15 @@ export default function ExpensesPage() {
             <DialogContent>
               <DialogHeader><DialogTitle>Add Expense</DialogTitle></DialogHeader>
               <div className="space-y-4 py-4">
-                <div className="flex items-center gap-2 p-2 rounded-lg bg-primary/5 border border-primary/20">
-                  <User className="w-4 h-4 text-primary" />
-                  <span className="text-sm font-medium">Adding as: <span className="text-primary">{profileName || "You"}</span></span>
+                <div className="space-y-1.5">
+                  <Label>Paid By Partner *</Label>
+                  <Select value={ePaidByPartnerId} onValueChange={setEPaidByPartnerId}>
+                    <SelectTrigger><SelectValue placeholder="Who paid this expense?" /></SelectTrigger>
+                    <SelectContent>
+                      {partners.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[10px] text-muted-foreground">The project owes this person the expense amount</p>
                 </div>
                 <div className="space-y-1.5">
                   <Label>Project</Label>
@@ -162,7 +180,7 @@ export default function ExpensesPage() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Amount (₹)</Label>
+                    <Label>Amount (₹) *</Label>
                     <Input type="number" value={eAmount} onChange={e => setEAmount(e.target.value)} />
                   </div>
                 </div>
@@ -229,10 +247,10 @@ export default function ExpensesPage() {
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />{e.date}
                       </span>
-                      {e.added_by && (
+                      {(e.partnerName || e.added_by) && (
                         <span className="flex items-center gap-1">
                           <User className="w-3 h-3 text-primary" />
-                          <span className="text-primary font-medium">{e.added_by}</span>
+                          <span className="text-primary font-medium">Paid by {e.partnerName || e.added_by}</span>
                         </span>
                       )}
                       {e.edited_by && (
@@ -265,9 +283,14 @@ export default function ExpensesPage() {
           <DialogHeader><DialogTitle>Edit Expense</DialogTitle></DialogHeader>
           {editExpense && (
             <div className="space-y-4 py-4">
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-warning/5 border border-warning/20">
-                <Pencil className="w-4 h-4 text-warning" />
-                <span className="text-sm">Editing as: <span className="text-warning font-medium">{profileName || "You"}</span></span>
+              <div className="space-y-1.5">
+                <Label>Paid By Partner</Label>
+                <Select value={editPaidByPartnerId} onValueChange={setEditPaidByPartnerId}>
+                  <SelectTrigger><SelectValue placeholder="Who paid?" /></SelectTrigger>
+                  <SelectContent>
+                    {partners.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
