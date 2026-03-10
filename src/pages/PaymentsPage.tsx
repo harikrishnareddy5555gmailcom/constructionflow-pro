@@ -19,6 +19,7 @@ export default function PaymentsPage() {
   const { canAdmin, canEdit, profileName } = useAuth();
   const [payments, setPayments] = useState<any[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [pProjectId, setPProjectId] = useState("");
@@ -28,7 +29,6 @@ export default function PaymentsPage() {
   const [pStatus, setPStatus] = useState("Received");
   const [pReceivedBy, setPReceivedBy] = useState("");
 
-  // Edit dialog
   const [editPayment, setEditPayment] = useState<any | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
@@ -36,11 +36,13 @@ export default function PaymentsPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: pay }, { data: proj }] = await Promise.all([
+    const [{ data: pay }, { data: proj }, { data: part }] = await Promise.all([
       supabase.from("payments").select("*").order("created_at", { ascending: false }),
       supabase.from("projects").select("id, name"),
+      supabase.from("partners").select("id, name").order("name"),
     ]);
     setProjects(proj || []);
+    setPartners(part || []);
     setPayments((pay || []).map(p => ({
       ...p,
       projectName: (proj || []).find(pr => pr.id === p.project_id)?.name || "—",
@@ -140,10 +142,9 @@ export default function PaymentsPage() {
                 <div className="space-y-1.5">
                   <Label>Credited To (Who received the money?)</Label>
                   <Select value={pReceivedBy} onValueChange={setPReceivedBy}>
-                    <SelectTrigger><SelectValue placeholder="Select person" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Hari">Hari</SelectItem>
-                      <SelectItem value="Sudheer">Sudheer</SelectItem>
+                      {partners.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -167,7 +168,6 @@ export default function PaymentsPage() {
         )}
       </PageHeader>
 
-      {/* Summary */}
       <div className="grid grid-cols-2 gap-3">
         <Card className="bg-success/5 border-success/20">
           <CardContent className="p-4">
@@ -245,7 +245,6 @@ export default function PaymentsPage() {
         </div>
       )}
 
-      {/* Edit & Approve Dialog */}
       <Dialog open={!!editPayment} onOpenChange={(o) => { if (!o) setEditPayment(null); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Edit & Approve Payment</DialogTitle></DialogHeader>
@@ -259,27 +258,17 @@ export default function PaymentsPage() {
                 <div className="flex justify-between"><span className="text-muted-foreground">Bill #</span><span className="font-medium">{editPayment.bill_number || "—"}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Project</span><span className="font-medium">{editPayment.projectName}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Expected Amount</span><span className="font-medium">{fmt(editPayment.amount)}</span></div>
-                {editPayment.added_by && (
-                  <div className="flex justify-between"><span className="text-muted-foreground">Added By</span><span className="font-medium text-primary">{editPayment.added_by}</span></div>
-                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Actual Amount Received (₹)</Label>
                 <Input type="number" value={editAmount} onChange={e => setEditAmount(e.target.value)} className="text-lg font-semibold" />
-                {Number(editAmount) !== editPayment.amount && Number(editAmount) > 0 && (
-                  <p className="text-xs text-warning">
-                    Difference: {fmt(Math.abs(Number(editAmount) - editPayment.amount))}
-                    {Number(editAmount) < editPayment.amount ? " less" : " more"} than expected
-                  </p>
-                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Credited To (Who received the money?)</Label>
                 <Select value={editReceivedBy} onValueChange={setEditReceivedBy}>
-                  <SelectTrigger><SelectValue placeholder="Select person" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Hari">Hari</SelectItem>
-                    <SelectItem value="Sudheer">Sudheer</SelectItem>
+                    {partners.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { DataTable } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Users, UserPlus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Users, UserPlus, AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
@@ -42,7 +43,6 @@ export default function ProfitSharingPage() {
     setPartners(p || []);
     setProjects(proj || []);
 
-    // Calculate profit per project: Received - Invested
     const investedByProject: Record<string, number> = {};
     const receivedByProject: Record<string, number> = {};
 
@@ -50,18 +50,13 @@ export default function ProfitSharingPage() {
       const pid = e.project_id || "";
       const amt = e.amount || 0;
       switch (e.transaction_type) {
-        // INVESTED (money going out)
-        case "Expense":
-        case "Vendor Payment":
+        case "Expense": case "Vendor Payment":
           investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
-        case "Borrowing":
-        case "Credit Card Withdrawal":
-          if (e.debit_account !== "Cash Account") // charges only
-            investedByProject[pid] = (investedByProject[pid] || 0) + amt;
-          break;
+        case "Borrowing": case "Credit Card Withdrawal":
+          if (e.debit_account !== "Cash Account")
+            investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
         case "Borrowing Interest":
           investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
-        // RECEIVED (money coming in from clients)
         case "Client Payment":
           receivedByProject[pid] = (receivedByProject[pid] || 0) + amt; break;
         case "Retention Release":
@@ -93,6 +88,19 @@ export default function ProfitSharingPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  // Calculate total share per project for validation
+  const projectShareTotals = useMemo(() => {
+    const totals: Record<string, number> = {};
+    shares.forEach(s => {
+      totals[s.project_id] = (totals[s.project_id] || 0) + Number(s.share_percent);
+    });
+    return totals;
+  }, [shares]);
+
+  const selectedProjectTotal = sProjectId ? (projectShareTotals[sProjectId] || 0) : 0;
+  const remainingShare = 100 - selectedProjectTotal;
+  const canAddShare = sPercent && Number(sPercent) > 0 && Number(sPercent) <= remainingShare;
+
   const handleAddPartner = async () => {
     if (!pName) { toast.error("Enter partner name"); return; }
     const { error } = await supabase.from("partners").insert({ name: pName, phone: pPhone || null, email: pEmail || null });
@@ -105,10 +113,20 @@ export default function ProfitSharingPage() {
 
   const handleAddShare = async () => {
     if (!sProjectId || !sPartnerId || !sPercent) { toast.error("Fill all fields"); return; }
+    const percent = Number(sPercent);
+    if (percent <= 0) { toast.error("Share must be greater than 0%"); return; }
+    if (percent > remainingShare) {
+      toast.error(`Cannot add ${percent}%. Only ${remainingShare}% remaining for this project. Total must equal 100%.`);
+      return;
+    }
+    // Check if this partner already has a share for this project
+    const existing = shares.find(s => s.project_id === sProjectId && s.partner_id === sPartnerId);
+    if (existing) { toast.error("This partner already has a share for this project. Edit the existing share instead."); return; }
+
     const { error } = await supabase.from("profit_shares").insert({
       project_id: sProjectId,
       partner_id: sPartnerId,
-      share_percent: Number(sPercent),
+      share_percent: percent,
     });
     if (error) { toast.error("Failed to add profit share"); return; }
     toast.success("Profit share added");
@@ -119,7 +137,7 @@ export default function ProfitSharingPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Profit Sharing" description="Partner profit distribution – calculated from ledger">
+      <PageHeader title="Profit Sharing" description="Partner profit distribution — shares must total 100% per project">
         {canAdmin && (
         <div className="flex gap-2">
           <Dialog open={addPartnerOpen} onOpenChange={setAddPartnerOpen}>
@@ -154,6 +172,23 @@ export default function ProfitSharingPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                {sProjectId && (
+                  <div className={`p-3 rounded-lg text-sm ${remainingShare <= 0 ? "bg-destructive/10 border border-destructive/20" : "bg-muted/50"}`}>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-muted-foreground">Current Total:</span>
+                      <span className="font-bold">{selectedProjectTotal}%</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Remaining:</span>
+                      <span className={`font-bold ${remainingShare <= 0 ? "text-destructive" : "text-success"}`}>{remainingShare}%</span>
+                    </div>
+                    {remainingShare <= 0 && (
+                      <div className="flex items-center gap-1 mt-2 text-destructive text-xs">
+                        <AlertTriangle className="w-3 h-3" /> 100% allocated. Reduce existing shares first.
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <Label>Partner</Label>
                   <Select value={sPartnerId} onValueChange={setSPartnerId}>
@@ -163,8 +198,14 @@ export default function ProfitSharingPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5"><Label>Share %</Label><Input type="number" placeholder="50" value={sPercent} onChange={e => setSPercent(e.target.value)} /></div>
-                <Button className="w-full" onClick={handleAddShare}>Add Profit Share</Button>
+                <div className="space-y-1.5">
+                  <Label>Share % (max {remainingShare}%)</Label>
+                  <Input type="number" placeholder={String(remainingShare)} value={sPercent}
+                    onChange={e => setSPercent(e.target.value)} max={remainingShare} />
+                </div>
+                <Button className="w-full" onClick={handleAddShare} disabled={!canAddShare && remainingShare <= 0}>
+                  Add Profit Share
+                </Button>
               </div>
             </DialogContent>
           </Dialog>
@@ -188,6 +229,22 @@ export default function ProfitSharingPage() {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* Project Share Totals */}
+      {Object.keys(projectShareTotals).length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(projectShareTotals).map(([pid, total]) => {
+            const project = projects.find(p => p.id === pid);
+            return (
+              <Badge key={pid} variant={total === 100 ? "default" : "outline"}
+                className={`text-xs ${total === 100 ? "bg-success/10 text-success border-success/20" : total > 100 ? "bg-destructive/10 text-destructive border-destructive/20" : "bg-warning/10 text-warning border-warning/20"}`}>
+                {project?.name || "—"}: {total}%
+                {total === 100 ? " ✓" : total > 100 ? " ⚠ Over!" : ` (${100 - total}% left)`}
+              </Badge>
+            );
+          })}
+        </div>
       )}
 
       {loading ? (
