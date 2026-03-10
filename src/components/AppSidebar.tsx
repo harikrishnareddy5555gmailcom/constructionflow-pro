@@ -28,6 +28,7 @@ const navItems: NavItem[] = [
   { label: "Payments", path: "/payments", icon: CreditCard, roles: ["admin"] },
   { label: "Retention", path: "/retention", icon: ShieldCheck, roles: ["admin"] },
   { label: "Vendors", path: "/vendors", icon: HardHat, roles: ["admin"] },
+  { label: "Work Contracts", path: "/contracts", icon: ClipboardList, roles: ["admin"] },
   { label: "Partner Capital", path: "/partner-capital", icon: Wallet, roles: ["admin"] },
   { label: "Profit Sharing", path: "/profit-sharing", icon: TrendingUp, roles: ["admin"] },
   { label: "Reports", path: "/reports", icon: PieChart, roles: ["admin"] },
