@@ -22,14 +22,14 @@ const fmt = (n: number) => {
   return "₹" + n.toLocaleString("en-IN");
 };
 
-const statuses = ["Not Started", "Started", "In Progress", "On Hold", "Completed"];
+const statuses = ["Not Started", "Active", "On Hold", "Completed", "Cancelled"];
 
 const statusColorMap: Record<string, string> = {
   "Not Started": "bg-muted/60 border-muted",
-  "Started": "bg-blue-50 border-blue-200",
-  "In Progress": "bg-blue-50 border-blue-200",
+  "Active": "bg-blue-50 border-blue-200",
   "On Hold": "bg-yellow-50 border-yellow-200",
   "Completed": "bg-green-50 border-green-200",
+  "Cancelled": "bg-red-50 border-red-200",
 };
 
 export default function ProjectsPage() {
