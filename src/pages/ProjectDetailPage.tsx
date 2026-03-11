@@ -354,7 +354,24 @@ export default function ProjectDetailPage() {
         )}
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Status</p>
-          <StatusBadge status={project.status || "Not Started"} />
+          <Select
+            value={project.status || "Not Started"}
+            onValueChange={async (val) => {
+              const { error } = await supabase.from("projects").update({ status: val, updated_at: new Date().toISOString() }).eq("id", project.id);
+              if (error) { toast.error("Failed to update status"); return; }
+              setProject({ ...project, status: val, updated_at: new Date().toISOString() });
+              toast.success(`Status updated to "${val}"`);
+            }}
+          >
+            <SelectTrigger className="h-7 w-auto text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {["Not Started", "Active", "On Hold", "Completed", "Cancelled"].map(s => (
+                <SelectItem key={s} value={s}>{s}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Start Date</p>
