@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Users, UserPlus, AlertTriangle } from "lucide-react";
+import { Plus, Users, UserPlus, AlertTriangle, Pencil, Link2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
@@ -16,32 +16,48 @@ import { useAuth } from "@/components/AuthProvider";
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export default function ProfitSharingPage() {
-  const { canAdmin } = useAuth();
+  const { canAdmin, user } = useAuth();
   const [partners, setPartners] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [shares, setShares] = useState<any[]>([]);
+  const [profiles, setProfiles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Add Partner form
   const [addPartnerOpen, setAddPartnerOpen] = useState(false);
   const [pName, setPName] = useState("");
   const [pPhone, setPPhone] = useState("");
   const [pEmail, setPEmail] = useState("");
 
+  // Add Share form
   const [addShareOpen, setAddShareOpen] = useState(false);
   const [sProjectId, setSProjectId] = useState("");
   const [sPartnerId, setSPartnerId] = useState("");
   const [sPercent, setSPercent] = useState("");
 
+  // Edit Share form
+  const [editShareOpen, setEditShareOpen] = useState(false);
+  const [editingShare, setEditingShare] = useState<any>(null);
+  const [ePartnerId, setEPartnerId] = useState("");
+  const [ePercent, setEPercent] = useState("");
+
+  // Link User to Partner
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkPartnerId, setLinkPartnerId] = useState("");
+  const [linkUserId, setLinkUserId] = useState("");
+
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: sh }, { data: ledger }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: sh }, { data: ledger }, { data: prof }] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("profit_shares").select("*"),
       supabase.from("ledger_entries").select("project_id, transaction_type, debit_account, amount"),
+      supabase.from("profiles").select("id, full_name, email"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
+    setProfiles(prof || []);
 
     const investedByProject: Record<string, number> = {};
     const receivedByProject: Record<string, number> = {};
@@ -101,8 +117,47 @@ export default function ProfitSharingPage() {
   const remainingShare = 100 - selectedProjectTotal;
   const canAddShare = sPercent && Number(sPercent) > 0 && Number(sPercent) <= remainingShare;
 
+  // Edit share remaining calculation (exclude the current share being edited)
+  const editProjectTotal = useMemo(() => {
+    if (!editingShare) return 0;
+    return shares
+      .filter(s => s.project_id === editingShare.project_id && s.id !== editingShare.id)
+      .reduce((sum, s) => sum + Number(s.share_percent), 0);
+  }, [editingShare, shares]);
+  const editRemaining = 100 - editProjectTotal;
+
+  // Get unlinked profiles (profiles not yet linked to any partner)
+  const unlinkedProfiles = useMemo(() => {
+    const linkedUserIds = new Set(partners.filter(p => p.user_id).map(p => p.user_id));
+    return profiles.filter(pr => !linkedUserIds.has(pr.id));
+  }, [profiles, partners]);
+
   const handleAddPartner = async () => {
     if (!pName) { toast.error("Enter partner name"); return; }
+
+    // Prevent duplicate: check if partner with same name exists
+    const existingPartner = partners.find(p => p.name.toLowerCase().trim() === pName.toLowerCase().trim());
+    if (existingPartner) {
+      // Check if this is admin's name
+      if (existingPartner.user_id === user?.id) {
+        toast.error("Admin already exists as a partner");
+      } else {
+        toast.error("A partner with this name already exists");
+      }
+      return;
+    }
+
+    // Also check if admin profile name matches
+    const { data: adminProfile } = await supabase.from("profiles").select("full_name").eq("id", user?.id || "").single();
+    if (adminProfile && adminProfile.full_name.toLowerCase().trim() === pName.toLowerCase().trim()) {
+      // Check if admin already has a partner record
+      const adminPartner = partners.find(p => p.user_id === user?.id);
+      if (adminPartner) {
+        toast.error("Admin already exists as a partner");
+        return;
+      }
+    }
+
     const { error } = await supabase.from("partners").insert({ name: pName, phone: pPhone || null, email: pEmail || null });
     if (error) { toast.error("Failed to add partner"); return; }
     toast.success("Partner added");
@@ -121,7 +176,7 @@ export default function ProfitSharingPage() {
     }
     // Check if this partner already has a share for this project
     const existing = shares.find(s => s.project_id === sProjectId && s.partner_id === sPartnerId);
-    if (existing) { toast.error("This partner already has a share for this project. Edit the existing share instead."); return; }
+    if (existing) { toast.error("This partner already has a share in this project"); return; }
 
     const { error } = await supabase.from("profit_shares").insert({
       project_id: sProjectId,
@@ -135,11 +190,62 @@ export default function ProfitSharingPage() {
     fetchData();
   };
 
+  const openEditShare = (share: any) => {
+    setEditingShare(share);
+    setEPartnerId(share.partner_id);
+    setEPercent(String(share.share_percent));
+    setEditShareOpen(true);
+  };
+
+  const handleEditShare = async () => {
+    if (!editingShare || !ePartnerId || !ePercent) { toast.error("Fill all fields"); return; }
+    const percent = Number(ePercent);
+    if (percent <= 0) { toast.error("Share must be greater than 0%"); return; }
+    if (percent > editRemaining) {
+      toast.error(`Cannot set ${percent}%. Only ${editRemaining}% available for this project.`);
+      return;
+    }
+    // Check duplicate: if partner changed, ensure no existing share for that partner in same project
+    if (ePartnerId !== editingShare.partner_id) {
+      const existing = shares.find(s => s.project_id === editingShare.project_id && s.partner_id === ePartnerId && s.id !== editingShare.id);
+      if (existing) { toast.error("This partner already has a share in this project"); return; }
+    }
+
+    const { error } = await supabase.from("profit_shares")
+      .update({ partner_id: ePartnerId, share_percent: percent })
+      .eq("id", editingShare.id);
+    if (error) { toast.error("Failed to update profit share"); return; }
+    toast.success("Profit share updated");
+    setEditShareOpen(false);
+    setEditingShare(null);
+    fetchData();
+  };
+
+  const handleLinkUser = async () => {
+    if (!linkPartnerId || !linkUserId) { toast.error("Select both partner and user"); return; }
+
+    // Check if this user is already linked to another partner
+    const alreadyLinked = partners.find(p => p.user_id === linkUserId);
+    if (alreadyLinked) {
+      toast.error(`This user is already linked to partner "${alreadyLinked.name}"`);
+      return;
+    }
+
+    const { error } = await supabase.from("partners")
+      .update({ user_id: linkUserId })
+      .eq("id", linkPartnerId);
+    if (error) { toast.error("Failed to link user to partner"); return; }
+    toast.success("User account linked to partner successfully");
+    setLinkOpen(false);
+    setLinkPartnerId(""); setLinkUserId("");
+    fetchData();
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader title="Profit Sharing" description="Partner profit distribution — shares must total 100% per project">
         {canAdmin && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Dialog open={addPartnerOpen} onOpenChange={setAddPartnerOpen}>
             <DialogTrigger asChild>
               <Button variant="outline"><UserPlus className="w-4 h-4 mr-1" /> Add Partner</Button>
@@ -156,6 +262,42 @@ export default function ProfitSharingPage() {
               </div>
             </DialogContent>
           </Dialog>
+
+          <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline"><Link2 className="w-4 h-4 mr-1" /> Link User to Partner</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Link User Account to Partner</DialogTitle></DialogHeader>
+              <p className="text-sm text-muted-foreground">Connect a system user account to an existing partner record. This allows the user to see their partner data when they log in.</p>
+              <div className="space-y-4 py-4">
+                <div className="space-y-1.5">
+                  <Label>Partner</Label>
+                  <Select value={linkPartnerId} onValueChange={setLinkPartnerId}>
+                    <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
+                    <SelectContent>
+                      {partners.filter(p => !p.user_id).map(p => (
+                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>User Account</Label>
+                  <Select value={linkUserId} onValueChange={setLinkUserId}>
+                    <SelectTrigger><SelectValue placeholder="Select user" /></SelectTrigger>
+                    <SelectContent>
+                      {unlinkedProfiles.map(pr => (
+                        <SelectItem key={pr.id} value={pr.id}>{pr.full_name} ({pr.email})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button className="w-full" onClick={handleLinkUser}>Link User to Partner</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
           <Dialog open={addShareOpen} onOpenChange={setAddShareOpen}>
             <DialogTrigger asChild>
               <Button><Plus className="w-4 h-4 mr-1" /> Add Profit Share</Button>
@@ -213,6 +355,38 @@ export default function ProfitSharingPage() {
         )}
       </PageHeader>
 
+      {/* Edit Share Dialog */}
+      <Dialog open={editShareOpen} onOpenChange={setEditShareOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Profit Share</DialogTitle></DialogHeader>
+          {editingShare && (
+            <div className="space-y-4 py-4">
+              <div className="p-3 rounded-lg bg-muted/50 text-sm">
+                <p className="text-muted-foreground">Project: <span className="font-semibold text-foreground">{editingShare.projectName}</span></p>
+                <div className="flex justify-between mt-1">
+                  <span className="text-muted-foreground">Available:</span>
+                  <span className="font-bold">{editRemaining}%</span>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Partner</Label>
+                <Select value={ePartnerId} onValueChange={setEPartnerId}>
+                  <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
+                  <SelectContent>
+                    {partners.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Share % (max {editRemaining}%)</Label>
+                <Input type="number" value={ePercent} onChange={e => setEPercent(e.target.value)} max={editRemaining} />
+              </div>
+              <Button className="w-full" onClick={handleEditShare}>Update Profit Share</Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {partners.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
@@ -222,7 +396,14 @@ export default function ProfitSharingPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {partners.map(p => (
                 <div key={p.id} className="p-3 rounded-lg bg-muted/50 text-sm">
-                  <p className="font-semibold">{p.name}</p>
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold">{p.name}</p>
+                    {p.user_id && (
+                      <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/20">
+                        <Link2 className="w-3 h-3 mr-1" /> Linked
+                      </Badge>
+                    )}
+                  </div>
                   <p className="text-xs text-muted-foreground">{p.phone || "—"} • {p.email || "—"}</p>
                 </div>
               ))}
@@ -262,6 +443,15 @@ export default function ProfitSharingPage() {
             { key: "receivedDisplay", label: "Received" },
             { key: "projectProfit", label: "Project Profit" },
             { key: "profitDisplay", label: "Partner's Share" },
+            ...(canAdmin ? [{
+              key: "actions" as const,
+              label: "Actions",
+              render: (row: any) => (
+                <Button variant="ghost" size="icon" onClick={() => openEditShare(row)}>
+                  <Pencil className="w-4 h-4" />
+                </Button>
+              ),
+            }] : []),
           ]}
           data={shares}
         />
