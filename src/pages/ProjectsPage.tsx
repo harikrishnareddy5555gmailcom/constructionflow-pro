@@ -195,7 +195,16 @@ export default function ProjectsPage() {
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between mb-3 gap-2">
                     <h3 className="font-semibold text-sm leading-tight min-w-0 truncate">{project.name}</h3>
-                    <StatusBadge status={project.status || "Not Started"} />
+                    <div onClick={(e) => e.preventDefault()} className="flex-shrink-0">
+                      <Select value={project.status || "Not Started"} onValueChange={(val) => handleStatusChange(project.id, val)}>
+                        <SelectTrigger className="h-6 text-[11px] px-2 gap-1 w-auto min-w-0 border-0 bg-transparent hover:bg-muted/50">
+                          <StatusBadge status={project.status || "Not Started"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {statuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground mb-4">{project.client || "—"}</p>
                   <div className="space-y-2 text-xs text-muted-foreground">
