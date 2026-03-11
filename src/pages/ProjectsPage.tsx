@@ -22,14 +22,14 @@ const fmt = (n: number) => {
   return "₹" + n.toLocaleString("en-IN");
 };
 
-const statuses = ["Not Started", "Started", "In Progress", "On Hold", "Completed"];
+const statuses = ["Not Started", "Active", "On Hold", "Completed", "Cancelled"];
 
 const statusColorMap: Record<string, string> = {
   "Not Started": "bg-muted/60 border-muted",
-  "Started": "bg-blue-50 border-blue-200",
-  "In Progress": "bg-blue-50 border-blue-200",
+  "Active": "bg-blue-50 border-blue-200",
   "On Hold": "bg-yellow-50 border-yellow-200",
   "Completed": "bg-green-50 border-green-200",
+  "Cancelled": "bg-red-50 border-red-200",
 };
 
 export default function ProjectsPage() {
@@ -66,6 +66,16 @@ export default function ProjectsPage() {
     const matchStatus = statusFilter === "all" || p.status === statusFilter;
     return matchSearch && matchStatus;
   });
+
+  const handleStatusChange = async (projectId: string, newStatus: string) => {
+    const { error } = await supabase.from("projects").update({
+      status: newStatus,
+      updated_at: new Date().toISOString(),
+    }).eq("id", projectId);
+    if (error) { toast.error("Failed to update status"); return; }
+    setProjects(prev => prev.map(p => p.id === projectId ? { ...p, status: newStatus, updated_at: new Date().toISOString() } : p));
+    toast.success(`Status updated to "${newStatus}"`);
+  };
 
   const handleAdd = async () => {
     if (!name) { toast.error("Enter project name"); return; }
@@ -185,7 +195,16 @@ export default function ProjectsPage() {
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between mb-3 gap-2">
                     <h3 className="font-semibold text-sm leading-tight min-w-0 truncate">{project.name}</h3>
-                    <StatusBadge status={project.status || "Not Started"} />
+                    <div onClick={(e) => e.preventDefault()} className="flex-shrink-0">
+                      <Select value={project.status || "Not Started"} onValueChange={(val) => handleStatusChange(project.id, val)}>
+                        <SelectTrigger className="h-6 text-[11px] px-2 gap-1 w-auto min-w-0 border-0 bg-transparent hover:bg-muted/50">
+                          <StatusBadge status={project.status || "Not Started"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {statuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground mb-4">{project.client || "—"}</p>
                   <div className="space-y-2 text-xs text-muted-foreground">
