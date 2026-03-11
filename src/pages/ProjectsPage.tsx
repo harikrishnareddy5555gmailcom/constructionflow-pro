@@ -67,6 +67,16 @@ export default function ProjectsPage() {
     return matchSearch && matchStatus;
   });
 
+  const handleStatusChange = async (projectId: string, newStatus: string) => {
+    const { error } = await supabase.from("projects").update({
+      status: newStatus,
+      updated_at: new Date().toISOString(),
+    }).eq("id", projectId);
+    if (error) { toast.error("Failed to update status"); return; }
+    setProjects(prev => prev.map(p => p.id === projectId ? { ...p, status: newStatus, updated_at: new Date().toISOString() } : p));
+    toast.success(`Status updated to "${newStatus}"`);
+  };
+
   const handleAdd = async () => {
     if (!name) { toast.error("Enter project name"); return; }
     const { error } = await supabase.from("projects").insert({
