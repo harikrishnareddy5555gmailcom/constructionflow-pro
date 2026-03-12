@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Plus, Landmark, TrendingDown, CreditCard as CreditCardIcon,
   HandCoins, Wallet, IndianRupee, ArrowDownRight, ArrowUpRight,
-  Calculator, Banknote, AlertTriangle, Receipt, FolderKanban, Send, Trash2
+  Calculator, Banknote, AlertTriangle, Receipt, FolderKanban, Send, Trash2, CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -61,6 +61,7 @@ interface BorrowingWithDetails extends BorrowingRow {
   outstandingBalance: number;
   projectName?: string;
   unallocated: number;
+  isFullyPaid: boolean;
 }
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
@@ -87,14 +88,28 @@ const enrichBorrowing = (
   const totalRepaid = repayments.reduce((s, r) => s + r.amount, 0);
   const totalAllocated = allocations.reduce((s, a) => s + a.amount, 0);
   const totalInterestRecorded = interestEntries.reduce((s, i) => s + i.amount, 0);
-  const days = daysBetween(b.borrow_date, TODAY);
-  const interestAccrued = calcInterest(b.borrowed_amount - totalRepaid, b.monthly_rate || 0, days);
-  const outstandingBalance = b.borrowed_amount + interestAccrued - totalRepaid;
+  
+  const isFullyPaid = b.status === "Closed" || totalRepaid >= b.borrowed_amount;
+  const remainingPrincipal = Math.max(0, b.borrowed_amount - totalRepaid);
+  
+  // Don't calculate accrued interest if fully paid, closed, or EMI type
+  let interestAccrued = 0;
+  if (!isFullyPaid && remainingPrincipal > 0) {
+    // Calculate interest on remaining principal from last repayment date or borrow date
+    const lastRepaymentDate = repayments.length > 0 
+      ? repayments[repayments.length - 1].date 
+      : b.borrow_date;
+    const days = daysBetween(lastRepaymentDate, TODAY);
+    interestAccrued = calcInterest(remainingPrincipal, b.monthly_rate || 0, days);
+  }
+  
+  const outstandingBalance = isFullyPaid ? 0 : remainingPrincipal + interestAccrued;
   const unallocated = netReceived - totalAllocated;
   return {
     ...b, repayments, allocations, interestEntries,
     totalCharges, netReceived, totalRepaid, totalAllocated,
-    totalInterestRecorded, interestAccrued, outstandingBalance, projectName, unallocated
+    totalInterestRecorded, interestAccrued, outstandingBalance, projectName, unallocated,
+    isFullyPaid
   };
 };
 
@@ -112,6 +127,7 @@ export default function BorrowingsPage() {
   const { canAdmin, profileName } = useAuth();
   const [borrowings, setBorrowings] = useState<BorrowingWithDetails[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBorrowing, setSelectedBorrowing] = useState<BorrowingWithDetails | null>(null);
   const [repayAmount, setRepayAmount] = useState("");
@@ -155,14 +171,16 @@ export default function BorrowingsPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }] = await Promise.all([
+    const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }, { data: partnerRows }] = await Promise.all([
       supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
       supabase.from("repayments").select("*").order("date", { ascending: true }),
       supabase.from("fund_allocations").select("*").order("date"),
       supabase.from("interest_entries").select("*").order("period_end"),
       supabase.from("projects").select("id, name").order("name"),
+      supabase.from("partners").select("id, name").order("name"),
     ]);
     setProjects(proj || []);
+    setPartners(partnerRows || []);
     const projMap = Object.fromEntries((proj || []).map(p => [p.id, p.name]));
 
     const repByB = (rRows || []).reduce<Record<string, RepaymentRow[]>>((acc, r) => {
@@ -204,6 +222,9 @@ export default function BorrowingsPage() {
   const handleAddBorrowing = async () => {
     if (!newLender || !newAmount || Number(newAmount) <= 0) {
       toast.error("Enter lender name and amount"); return;
+    }
+    if (!newBorrowedBy) {
+      toast.error("Select who borrowed the money"); return;
     }
     const { data, error } = await supabase.from("borrowings").insert({
       type: newType, lender: newLender, borrowed_amount: Number(newAmount),
@@ -247,8 +268,32 @@ export default function BorrowingsPage() {
     }).select().single();
     if (error || !data) { toast.error("Failed to record repayment"); return; }
     await postLedger(repaymentLedger(data, selectedBorrowing.type));
-    toast.success(`Repayment of ${fmt(Number(repayAmount))} recorded`);
+    
+    // Check if fully paid after this repayment
+    const newTotalRepaid = selectedBorrowing.totalRepaid + Number(repayAmount);
+    if (newTotalRepaid >= selectedBorrowing.borrowed_amount) {
+      await supabase.from("borrowings").update({ status: "Closed" } as any).eq("id", selectedBorrowing.id);
+      toast.success(`Fully paid! Borrowing marked as Closed.`);
+    } else {
+      toast.success(`Repayment of ${fmt(Number(repayAmount))} recorded`);
+    }
     setRepayAmount(""); setRepayNote(""); setShowRepayForm(false);
+    await fetchData();
+  };
+
+  const handleMarkFullyPaid = async () => {
+    if (!selectedBorrowing) return;
+    const { error } = await supabase.from("borrowings").update({ status: "Closed" } as any).eq("id", selectedBorrowing.id);
+    if (error) { toast.error("Failed to update status"); return; }
+    toast.success("Borrowing marked as Fully Paid / Closed");
+    await fetchData();
+  };
+
+  const handleReopenBorrowing = async () => {
+    if (!selectedBorrowing) return;
+    const { error } = await supabase.from("borrowings").update({ status: "Active" } as any).eq("id", selectedBorrowing.id);
+    if (error) { toast.error("Failed to update status"); return; }
+    toast.success("Borrowing reopened");
     await fetchData();
   };
 
@@ -284,6 +329,10 @@ export default function BorrowingsPage() {
     if (!selectedBorrowing || !intAmount || Number(intAmount) <= 0 || !intPeriodStart || !intPeriodEnd) {
       toast.error("Fill all interest fields"); return;
     }
+    if (selectedBorrowing.isFullyPaid) {
+      toast.error("Cannot record interest for a fully paid borrowing"); return;
+    }
+    const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
     const { data, error } = await supabase.from("interest_entries").insert({
       borrowing_id: selectedBorrowing.id,
       project_id: intProjectId || null,
@@ -291,7 +340,7 @@ export default function BorrowingsPage() {
       period_start: intPeriodStart,
       period_end: intPeriodEnd,
       rate_used: selectedBorrowing.monthly_rate || 0,
-      principal_used: selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid,
+      principal_used: remainingPrincipal,
     }).select().single();
     if (error || !data) { toast.error("Failed to record interest"); return; }
     await postLedger(interestLedger({ ...data, lender: selectedBorrowing.lender }));
@@ -305,7 +354,6 @@ export default function BorrowingsPage() {
     const { type, id } = deleteTarget;
     let error: any;
     if (type === "borrowing") {
-      // Delete related records first
       await supabase.from("interest_entries").delete().eq("borrowing_id", id);
       await supabase.from("fund_allocations").delete().eq("borrowing_id", id);
       await supabase.from("repayments").delete().eq("borrowing_id", id);
@@ -365,8 +413,14 @@ export default function BorrowingsPage() {
                     <Input placeholder={newType === "credit-card" ? "e.g. HDFC Regalia" : newType === "personal" ? "e.g. Ramesh" : "e.g. SBI Bank"} value={newLender} onChange={e => setNewLender(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Borrowed By (Person Name)</Label>
-                    <Input placeholder="e.g. Rajesh Kumar" value={newBorrowedBy} onChange={e => setNewBorrowedBy(e.target.value)} />
+                    <Label>Borrowed By (Partner) <span className="text-destructive">*</span></Label>
+                    <Select value={newBorrowedBy} onValueChange={setNewBorrowedBy}>
+                      <SelectTrigger><SelectValue placeholder="Select partner who borrowed" /></SelectTrigger>
+                      <SelectContent>
+                        {partners.map(p => <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[10px] text-muted-foreground">Track which partner is responsible for this borrowing</p>
                   </div>
                   <div className="space-y-1.5">
                     <Label>Primary Project (optional)</Label>
@@ -540,19 +594,27 @@ export default function BorrowingsPage() {
                 <div
                   key={b.id}
                   onClick={() => openDetail(b)}
-                  className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border bg-card hover:bg-muted/40 transition-colors cursor-pointer"
+                  className={cn(
+                    "flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border bg-card hover:bg-muted/40 transition-colors cursor-pointer",
+                    b.isFullyPaid && "opacity-70 border-success/30 bg-success/5"
+                  )}
                 >
                   {/* Left: Type + Lender + Project */}
                   <div className="flex items-center gap-3 sm:min-w-[200px]">
                     <div className={cn(
                       "w-10 h-10 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold",
+                      b.isFullyPaid ? "bg-success/10 text-success" :
                       b.type === "credit-card" ? "bg-accent/10 text-accent" : b.type === "personal" ? "bg-warning/10 text-warning" : "bg-primary/10 text-primary"
                     )}>
-                      {b.type === "credit-card" ? <CreditCardIcon className="w-4 h-4" /> : b.type === "personal" ? <HandCoins className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
+                      {b.isFullyPaid ? <CheckCircle2 className="w-4 h-4" /> :
+                       b.type === "credit-card" ? <CreditCardIcon className="w-4 h-4" /> : b.type === "personal" ? <HandCoins className="w-4 h-4" /> : <Landmark className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="font-semibold text-sm truncate">{b.lender}</p>
+                        {b.isFullyPaid && (
+                          <Badge className="text-[10px] bg-success/20 text-success border-success/30">Fully Paid</Badge>
+                        )}
                         {b.borrowed_by && (
                           <Badge variant="outline" className="text-[10px] shrink-0 border-primary/30 text-primary">
                             {b.borrowed_by}
@@ -594,10 +656,20 @@ export default function BorrowingsPage() {
 
                   {/* Right: Outstanding */}
                   <div className="text-right sm:min-w-[140px] shrink-0">
-                    <p className="text-[10px] text-muted-foreground uppercase">Outstanding</p>
-                    <p className="font-bold text-sm text-destructive">{fmt(b.outstandingBalance)}</p>
-                    {b.totalRepaid > 0 && (
-                      <p className="text-[10px] text-success">Repaid: {fmt(b.totalRepaid)}</p>
+                    {b.isFullyPaid ? (
+                      <>
+                        <p className="text-[10px] text-muted-foreground uppercase">Status</p>
+                        <p className="font-bold text-sm text-success">Fully Paid ✓</p>
+                        <p className="text-[10px] text-muted-foreground">Repaid: {fmt(b.totalRepaid)}</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-[10px] text-muted-foreground uppercase">Outstanding</p>
+                        <p className="font-bold text-sm text-destructive">{fmt(b.outstandingBalance)}</p>
+                        {b.totalRepaid > 0 && (
+                          <p className="text-[10px] text-success">Repaid: {fmt(b.totalRepaid)}</p>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -619,6 +691,9 @@ export default function BorrowingsPage() {
                   <Badge variant="secondary" className="text-[10px]">
                     {selectedBorrowing.type === "credit-card" ? "Credit Card" : selectedBorrowing.type === "personal" ? "Personal Borrowing" : "Bank Loan"}
                   </Badge>
+                  {selectedBorrowing.isFullyPaid && (
+                    <Badge className="text-[10px] bg-success/20 text-success border-success/30">Fully Paid</Badge>
+                  )}
                   {selectedBorrowing.projectName && (
                     <Badge variant="outline" className="text-xs">{selectedBorrowing.projectName}</Badge>
                   )}
@@ -629,6 +704,22 @@ export default function BorrowingsPage() {
               </DialogHeader>
 
               <div className="space-y-4 py-2">
+                {/* Fully Paid Banner */}
+                {selectedBorrowing.isFullyPaid && (
+                  <div className="p-3 rounded-xl bg-success/10 border border-success/30 flex items-center gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
+                    <div>
+                      <p className="text-sm font-semibold text-success">This borrowing is fully paid</p>
+                      <p className="text-xs text-muted-foreground">No more interest will be calculated</p>
+                    </div>
+                    {canAdmin && selectedBorrowing.status === "Closed" && (
+                      <Button variant="outline" size="sm" className="ml-auto text-xs" onClick={handleReopenBorrowing}>
+                        Reopen
+                      </Button>
+                    )}
+                  </div>
+                )}
+
                 {/* Top metrics */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-muted/50 border">
@@ -692,7 +783,9 @@ export default function BorrowingsPage() {
                 <div className="grid grid-cols-4 gap-2 text-center">
                   <div className="p-2.5 rounded-lg bg-warning/5 border border-warning/10">
                     <p className="text-[9px] text-muted-foreground uppercase">Interest</p>
-                    <p className="font-bold text-warning text-xs mt-0.5">{fmt(selectedBorrowing.interestAccrued)}</p>
+                    <p className="font-bold text-warning text-xs mt-0.5">
+                      {selectedBorrowing.isFullyPaid ? "—" : fmt(selectedBorrowing.interestAccrued)}
+                    </p>
                   </div>
                   <div className="p-2.5 rounded-lg bg-success/5 border border-success/10">
                     <p className="text-[9px] text-muted-foreground uppercase">Repaid</p>
@@ -704,9 +797,31 @@ export default function BorrowingsPage() {
                   </div>
                   <div className="p-2.5 rounded-lg bg-destructive/5 border border-destructive/10">
                     <p className="text-[9px] text-muted-foreground uppercase">Balance</p>
-                    <p className="font-bold text-destructive text-xs mt-0.5">{fmt(selectedBorrowing.outstandingBalance)}</p>
+                    <p className={cn("font-bold text-xs mt-0.5", selectedBorrowing.isFullyPaid ? "text-success" : "text-destructive")}>
+                      {selectedBorrowing.isFullyPaid ? "₹0" : fmt(selectedBorrowing.outstandingBalance)}
+                    </p>
                   </div>
                 </div>
+
+                {/* Remaining Principal Info for partial payments */}
+                {!selectedBorrowing.isFullyPaid && selectedBorrowing.totalRepaid > 0 && (
+                  <div className="p-3 rounded-xl bg-muted/50 border text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Original Amount</span>
+                      <span className="font-medium">{fmt(selectedBorrowing.borrowed_amount)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Total Repaid</span>
+                      <span className="font-medium text-success">{fmt(selectedBorrowing.totalRepaid)}</span>
+                    </div>
+                    <Separator />
+                    <div className="flex justify-between font-semibold">
+                      <span>Remaining Principal</span>
+                      <span className="text-destructive">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">Interest is calculated on remaining principal only</p>
+                  </div>
+                )}
 
                 {/* Fund Allocations section */}
                 <div className="space-y-2">
@@ -758,7 +873,10 @@ export default function BorrowingsPage() {
                     <div className="space-y-1.5 max-h-28 overflow-y-auto">
                       {selectedBorrowing.interestEntries.map(i => (
                         <div key={i.id} className="flex justify-between items-center px-3 py-2 rounded-lg bg-warning/5 border border-warning/10 text-sm">
-                          <span className="text-muted-foreground">{i.period_start} → {i.period_end}</span>
+                          <div>
+                            <span className="text-muted-foreground">{i.period_start} → {i.period_end}</span>
+                            <p className="text-[10px] text-muted-foreground">On principal: {fmt(i.principal_used)}</p>
+                          </div>
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-warning">{fmt(i.amount)}</span>
                             {canAdmin && (
@@ -804,7 +922,20 @@ export default function BorrowingsPage() {
                 <ReminderSection borrowingId={selectedBorrowing.id} canAdmin={canAdmin} />
 
                 {/* Action forms */}
-                {showAllocForm ? (
+                {selectedBorrowing.isFullyPaid ? (
+                  <div className="space-y-2">
+                    {canAdmin && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onClick={() => setDeleteTarget({ type: "borrowing", id: selectedBorrowing.id, label: `${selectedBorrowing.lender} (${fmt(selectedBorrowing.borrowed_amount)})` })}
+                      >
+                        <Trash2 className="w-3 h-3 mr-1" /> Delete Borrowing
+                      </Button>
+                    )}
+                  </div>
+                ) : showAllocForm ? (
                   <div className="space-y-3 p-4 rounded-xl border border-primary/20 bg-primary/5">
                     <h4 className="text-sm font-semibold">Allocate Funds to Project</h4>
                     <p className="text-xs text-muted-foreground">Available: {fmt(selectedBorrowing.unallocated)}</p>
@@ -826,14 +957,21 @@ export default function BorrowingsPage() {
                 ) : showInterestForm ? (
                   <div className="space-y-3 p-4 rounded-xl border border-warning/20 bg-warning/5">
                     <h4 className="text-sm font-semibold">Record Interest Charge</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Remaining principal: {fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}
+                    </p>
                     <Select value={intProjectId} onValueChange={(v) => {
                       setIntProjectId(v);
                       if (selectedBorrowing && v && v !== "none" && intPeriodStart && intPeriodEnd) {
                         const allocForProject = selectedBorrowing.allocations
                           .filter(a => a.project_id === v)
                           .reduce((s, a) => s + a.amount, 0);
+                        // Use remaining principal proportion for interest calc
+                        const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
+                        const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
+                        const principalForProject = remainingPrincipal * proportion;
                         const days = daysBetween(intPeriodStart, intPeriodEnd);
-                        const autoInt = calcInterest(allocForProject, selectedBorrowing.monthly_rate || 0, days);
+                        const autoInt = calcInterest(principalForProject, selectedBorrowing.monthly_rate || 0, days);
                         setIntAmount(String(autoInt));
                       }
                     }}>
@@ -856,25 +994,29 @@ export default function BorrowingsPage() {
                         setIntPeriodStart(e.target.value);
                         if (selectedBorrowing && intProjectId && intProjectId !== "none" && e.target.value && intPeriodEnd) {
                           const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                          const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
+                          const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
                           const days = daysBetween(e.target.value, intPeriodEnd);
-                          setIntAmount(String(calcInterest(allocForProject, selectedBorrowing.monthly_rate || 0, days)));
+                          setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
                         }
                       }} /></div>
                       <div className="space-y-1.5"><Label className="text-xs">Period End</Label><Input type="date" value={intPeriodEnd} onChange={e => {
                         setIntPeriodEnd(e.target.value);
                         if (selectedBorrowing && intProjectId && intProjectId !== "none" && intPeriodStart && e.target.value) {
                           const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                          const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
+                          const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
                           const days = daysBetween(intPeriodStart, e.target.value);
-                          setIntAmount(String(calcInterest(allocForProject, selectedBorrowing.monthly_rate || 0, days)));
+                          setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
                         }
                       }} /></div>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Interest Amount (₹) — auto-calculated or manual</Label>
+                      <Label className="text-xs">Interest Amount (₹) — auto-calculated on remaining principal</Label>
                       <Input type="number" value={intAmount} onChange={e => setIntAmount(e.target.value)} />
                       {intProjectId && intProjectId !== "none" && selectedBorrowing && (
                         <p className="text-[10px] text-muted-foreground">
-                          Based on {fmt(selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0))} allocated × {selectedBorrowing.monthly_rate}%/month
+                          Based on remaining principal proportion × {selectedBorrowing.monthly_rate}%/month
                           {intPeriodStart && intPeriodEnd && ` × ${daysBetween(intPeriodStart, intPeriodEnd)} days`}
                         </p>
                       )}
@@ -887,6 +1029,9 @@ export default function BorrowingsPage() {
                 ) : showRepayForm ? (
                   <div className="space-y-3 p-4 rounded-xl border border-success/20 bg-success/5">
                     <h4 className="text-sm font-semibold">Record Repayment</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Remaining: {fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}
+                    </p>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5"><Label className="text-xs">Amount (₹)</Label><Input type="number" value={repayAmount} onChange={e => setRepayAmount(e.target.value)} /></div>
                       <div className="space-y-1.5"><Label className="text-xs">Date</Label><Input type="date" value={repayDate} onChange={e => setRepayDate(e.target.value)} /></div>
@@ -896,6 +1041,21 @@ export default function BorrowingsPage() {
                       <Button className="flex-1" onClick={handleAddRepayment}><HandCoins className="w-4 h-4 mr-1" /> Repay</Button>
                       <Button variant="outline" onClick={() => setShowRepayForm(false)}>Cancel</Button>
                     </div>
+                    {/* Quick pay full amount button */}
+                    {selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs border-success/30 text-success hover:bg-success/10"
+                        onClick={() => {
+                          const remaining = selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid;
+                          setRepayAmount(String(remaining));
+                          setRepayNote("Full repayment");
+                        }}
+                      >
+                        <CheckCircle2 className="w-3 h-3 mr-1" /> Fill Full Remaining Amount ({fmt(selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid)})
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -910,6 +1070,17 @@ export default function BorrowingsPage() {
                         <HandCoins className="w-3 h-3 mr-1" /> Repay
                       </Button>
                     </div>
+                    {/* Mark as Fully Paid button */}
+                    {canAdmin && !selectedBorrowing.isFullyPaid && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs text-success border-success/30 hover:bg-success/10"
+                        onClick={handleMarkFullyPaid}
+                      >
+                        <CheckCircle2 className="w-3 h-3 mr-1" /> Mark as Fully Paid
+                      </Button>
+                    )}
                     {canAdmin && (
                       <Button
                         variant="outline"
