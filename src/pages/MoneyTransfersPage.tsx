@@ -75,6 +75,7 @@ export default function MoneyTransfersPage() {
   const { canAdmin, profileName } = useAuth();
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null);
@@ -87,16 +88,20 @@ export default function MoneyTransfersPage() {
   const [transferType, setTransferType] = useState("person_to_person");
   const [projectId, setProjectId] = useState("");
   const [notes, setNotes] = useState("");
+  const [useCustomFrom, setUseCustomFrom] = useState(false);
+  const [useCustomTo, setUseCustomTo] = useState(false);
 
   const [filterPerson, setFilterPerson] = useState("all");
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: tRows }, { data: proj }] = await Promise.all([
+    const [{ data: tRows }, { data: proj }, { data: partnerRows }] = await Promise.all([
       supabase.from("money_transfers").select("*").order("date", { ascending: false }),
       supabase.from("projects").select("id, name").order("name"),
+      supabase.from("partners").select("id, name").order("name"),
     ]);
     setProjects(proj || []);
+    setPartners(partnerRows || []);
     const projMap = Object.fromEntries((proj || []).map(p => [p.id, p.name]));
     setTransfers((tRows || []).map(t => ({
       ...t,
@@ -121,7 +126,6 @@ export default function MoneyTransfersPage() {
       map[t.to_person].received += t.amount;
       map[t.to_person].balance += t.amount;
       map[t.to_person].transactions.push(t);
-      // Track personal use
       if (t.purpose === "Personal Use") {
         map[t.from_person].personalSpend += t.amount;
       }
@@ -183,6 +187,7 @@ export default function MoneyTransfersPage() {
     toast.success(`${fmt(Number(amount))} transfer recorded: ${fromPerson} → ${toPerson}`);
     setAddOpen(false);
     setFromPerson(""); setToPerson(""); setAmount(""); setNotes(""); setProjectId(""); setPurpose("Transfer");
+    setUseCustomFrom(false); setUseCustomTo(false);
     fetchData();
   };
 
@@ -221,17 +226,50 @@ export default function MoneyTransfersPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label>From (Sender)</Label>
-                    <Input placeholder="e.g. Hari" value={fromPerson} onChange={e => setFromPerson(e.target.value)} list="persons-list" />
+                    <div className="flex items-center justify-between">
+                      <Label>From (Sender)</Label>
+                      <button
+                        type="button"
+                        className="text-[10px] text-primary hover:underline"
+                        onClick={() => { setUseCustomFrom(!useCustomFrom); if (!useCustomFrom) setFromPerson(""); }}
+                      >
+                        {useCustomFrom ? "Select partner" : "Type custom"}
+                      </button>
+                    </div>
+                    {useCustomFrom ? (
+                      <Input placeholder="e.g. Vendor name" value={fromPerson} onChange={e => setFromPerson(e.target.value)} />
+                    ) : (
+                      <Select value={fromPerson} onValueChange={setFromPerson}>
+                        <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
+                        <SelectContent>
+                          {partners.map(p => <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    )}
                   </div>
                   <div className="space-y-1.5">
-                    <Label>To (Receiver)</Label>
-                    <Input placeholder="e.g. Sudheer" value={toPerson} onChange={e => setToPerson(e.target.value)} list="persons-list" />
+                    <div className="flex items-center justify-between">
+                      <Label>To (Receiver)</Label>
+                      <button
+                        type="button"
+                        className="text-[10px] text-primary hover:underline"
+                        onClick={() => { setUseCustomTo(!useCustomTo); if (!useCustomTo) setToPerson(""); }}
+                      >
+                        {useCustomTo ? "Select partner" : "Type custom"}
+                      </button>
+                    </div>
+                    {useCustomTo ? (
+                      <Input placeholder="e.g. Worker name" value={toPerson} onChange={e => setToPerson(e.target.value)} />
+                    ) : (
+                      <Select value={toPerson} onValueChange={setToPerson}>
+                        <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
+                        <SelectContent>
+                          {partners.map(p => <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    )}
                   </div>
                 </div>
-                <datalist id="persons-list">
-                  {allPersons.map(p => <option key={p} value={p} />)}
-                </datalist>
                 {transferType === "personal_use" && (
                   <div className="p-3 rounded-lg bg-orange-50 border border-orange-200 text-xs text-orange-700">
                     💡 Personal Use: Use "From" as the person spending, "To" as themselves or "Personal" to track personal expenses
@@ -384,27 +422,20 @@ export default function MoneyTransfersPage() {
                               <Badge variant="secondary" className="text-[10px]">{t.projectName}</Badge>
                             )}
                           </div>
-                          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                          <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
                             <span>{t.date}</span>
-                            {t.added_by && (
-                              <span className="flex items-center gap-1">
-                                <User className="w-2.5 h-2.5 text-primary" />
-                                <span className="text-primary font-medium">{t.added_by}</span>
-                              </span>
-                            )}
-                            {t.notes && <span>· {t.notes}</span>}
+                            {t.added_by && <span>• by {t.added_by}</span>}
+                            {t.notes && <span className="truncate">• {t.notes}</span>}
                           </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className={cn("font-bold text-sm", isPersonal ? "text-orange-600" : "")}>{fmt(t.amount)}</p>
-                          {isPersonal && <p className="text-[10px] text-orange-500">Personal</p>}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-bold text-sm">{fmt(t.amount)}</span>
+                          {canAdmin && (
+                            <button onClick={() => setDeleteTarget({ id: t.id, label: `${fmt(t.amount)} from ${t.from_person} to ${t.to_person}` })} className="text-destructive/40 hover:text-destructive transition-colors">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
-                        {canAdmin && (
-                          <Button size="icon" variant="ghost" className="shrink-0 h-7 w-7"
-                            onClick={() => setDeleteTarget({ id: t.id, label: `${t.from_person} → ${t.to_person}` })}>
-                            <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                          </Button>
-                        )}
                       </div>
                     </CardContent>
                   </Card>
@@ -415,18 +446,18 @@ export default function MoneyTransfersPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Delete confirmation */}
+      {/* Delete Confirmation */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Transfer?</AlertDialogTitle>
+            <AlertDialogTitle>Delete Transfer</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete the transfer "{deleteTarget?.label}" and its ledger entry.
+              Are you sure you want to delete {deleteTarget?.label}? This will also remove related ledger entries.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground">Delete</AlertDialogAction>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
