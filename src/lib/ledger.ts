@@ -271,6 +271,35 @@ export function retentionReleaseLedger(r: { id: string; date: string; project_id
   }];
 }
 
+export function rentalPaymentLedger(r: { id: string; date: string; project_id?: string | null; amount: number; equipment_name: string; note?: string | null }): LedgerEntry[] {
+  return [{
+    date: r.date,
+    project_id: r.project_id,
+    transaction_type: "Equipment Rental",
+    reference_module: "rental_payments",
+    reference_id: r.id,
+    debit_account: "Equipment Rental Expense",
+    credit_account: "Cash Account",
+    amount: r.amount,
+    description: r.note || `Rental payment – ${r.equipment_name}`,
+  }];
+}
+
+export function rentalAdvanceLedger(r: { id: string; date: string; project_id?: string | null; amount: number; equipment_name: string }): LedgerEntry[] {
+  if (r.amount <= 0) return [];
+  return [{
+    date: r.date,
+    project_id: r.project_id,
+    transaction_type: "Equipment Rental",
+    reference_module: "equipment_rentals",
+    reference_id: r.id,
+    debit_account: "Equipment Rental Expense",
+    credit_account: "Cash Account",
+    amount: r.amount,
+    description: `Advance payment – ${r.equipment_name}`,
+  }];
+}
+
 /** Convenience: insert a single ledger entry directly */
 export async function createLedgerEntry(entry: LedgerEntry) {
   return postLedger([entry]);
