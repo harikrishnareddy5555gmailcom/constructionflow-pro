@@ -67,7 +67,7 @@ export default function DashboardPage() {
     clientPayments: 0, retentionReleased: 0,
     totalBorrowed: 0, totalRepaid: 0,
     totalBilled: 0, retentionHeld: 0,
-    fundAllocated: 0,
+    fundAllocated: 0, equipmentRental: 0,
   });
   const [projectFinance, setProjectFinance] = useState<Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }>>({});
 
