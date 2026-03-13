@@ -130,6 +130,7 @@ export default function ProjectDetailPage() {
         case "Client Payment": ls.clientPayments += amt; break;
         case "Retention Release": ls.retentionReleased += amt; break;
         case "Fund Allocation": ls.fundAllocated += amt; break;
+        case "Equipment Rental": ls.equipmentRental += amt; break;
       }
     });
     setLedgerSummary(ls);
