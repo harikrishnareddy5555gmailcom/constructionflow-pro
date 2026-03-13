@@ -248,7 +248,7 @@ export default function DashboardPage() {
     fetchAll();
   }, []);
 
-  const totalInvested = totals.expenses + totals.vendorPayments + totals.borrowingCharges + totals.interestAccrued;
+  const totalInvested = totals.expenses + totals.vendorPayments + totals.borrowingCharges + totals.interestAccrued + totals.equipmentRental;
   const totalReceived = totals.clientPayments + totals.retentionReleased;
   const profit = totalReceived - totalInvested;
   const profitPercent = totalInvested > 0 ? ((profit / totalInvested) * 100).toFixed(1) : "0";
