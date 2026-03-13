@@ -164,12 +164,31 @@ export default function DashboardPage() {
 
       setFundAllocations((allocs || []).map(a => ({ ...a, projectName: projMap[a.project_id] || "—" })));
 
+      // Calculate total rental costs from direct data (for existing records without ledger entries)
+      const directRentalAdvance = (rentalData || []).reduce((s: number, r: any) => s + (r.advance_paid || 0), 0);
+      const directRentalPayments = (rentalPayData || []).reduce((s: number, r: any) => s + (r.amount || 0), 0);
+      const directRentalTotal = directRentalAdvance + directRentalPayments;
+
+      // Per-project rental costs
+      const rentalByProject: Record<string, number> = {};
+      (rentalData || []).forEach((r: any) => {
+        if (r.project_id) {
+          rentalByProject[r.project_id] = (rentalByProject[r.project_id] || 0) + (r.advance_paid || 0);
+        }
+      });
+      const rentalIdToProject: Record<string, string> = {};
+      (rentalData || []).forEach((r: any) => { if (r.project_id) rentalIdToProject[r.id] = r.project_id; });
+      (rentalPayData || []).forEach((rp: any) => {
+        const pid = rentalIdToProject[rp.rental_id];
+        if (pid) rentalByProject[pid] = (rentalByProject[pid] || 0) + (rp.amount || 0);
+      });
+
       const t = {
         expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
         clientPayments: 0, retentionReleased: 0,
         totalBorrowed: 0, totalRepaid: 0,
         totalBilled: 0, retentionHeld: 0,
-        fundAllocated: 0,
+        fundAllocated: 0, equipmentRental: 0,
       };
 
       (ledger || []).forEach(e => {
@@ -188,8 +207,13 @@ export default function DashboardPage() {
           case "Retention Deduction": t.retentionHeld += amt; t.totalBilled += amt; break;
           case "Retention Release": t.retentionReleased += amt; break;
           case "Fund Allocation": t.fundAllocated += amt; break;
+          case "Equipment Rental": t.equipmentRental += amt; break;
         }
       });
+      // Use ledger rental if available, otherwise direct data
+      if (t.equipmentRental === 0 && directRentalTotal > 0) {
+        t.equipmentRental = directRentalTotal;
+      }
       setTotals(t);
 
       const pf: Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }> = {};
