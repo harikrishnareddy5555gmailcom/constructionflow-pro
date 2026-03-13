@@ -22,6 +22,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { postLedger, rentalPaymentLedger, rentalAdvanceLedger } from "@/lib/ledger";
+import { useAuth } from "@/components/AuthProvider";
 import jsPDF from "jspdf";
 import "jspdf-autotable";
 
