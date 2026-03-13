@@ -111,7 +111,7 @@ export default function ProjectDetailPage() {
     }, {});
     setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
 
-    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0, fundAllocated: 0, processingCharges: 0, bankCharges: 0, penaltyCharges: 0 };
+    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0, fundAllocated: 0, processingCharges: 0, bankCharges: 0, penaltyCharges: 0, equipmentRental: 0 };
     (ledger || []).forEach(e => {
       const amt = e.amount || 0;
       switch (e.transaction_type) {
