@@ -143,7 +143,11 @@ export default function ProjectDetailPage() {
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const totalRentalAdvance = rentals.reduce((s, r) => s + (r.advance_paid || 0), 0);
   const totalRentalPaid = rentals.reduce((s, r) => s + r.totalPaid, 0);
-  const totalInvested = ledgerSummary.expenses + ledgerSummary.vendorPayments + ledgerSummary.borrowingCharges + ledgerSummary.interest;
+  const totalRentalCost = totalRentalPaid + totalRentalAdvance;
+  // Use ledger rental if available, otherwise use direct rental data (for existing records without ledger entries)
+  const rentalInLedger = ledgerSummary.equipmentRental;
+  const effectiveRentalCost = rentalInLedger > 0 ? rentalInLedger : totalRentalCost;
+  const totalInvested = ledgerSummary.expenses + ledgerSummary.vendorPayments + ledgerSummary.borrowingCharges + ledgerSummary.interest + effectiveRentalCost;
   const totalReceived = ledgerSummary.clientPayments + ledgerSummary.retentionReleased;
   const projectProfit = totalReceived - totalInvested;
 
