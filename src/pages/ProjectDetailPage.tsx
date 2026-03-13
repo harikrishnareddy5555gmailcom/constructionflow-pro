@@ -616,7 +616,8 @@ export default function ProjectDetailPage() {
               <CardContent>
                 <div className="space-y-2">
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Direct Expenses</span><span className="font-bold text-destructive">{fmt(ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Vendor Payments</span><span className="font-bold text-destructive">{fmt(ledgerSummary.vendorPayments)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Equipment Rentals</span><span className="font-bold text-destructive">{fmt(effectiveRentalCost)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Vendor/Contract Payments</span><span className="font-bold text-destructive">{fmt(ledgerSummary.vendorPayments)}</span></div>
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Borrowing Charges</span><span className="font-bold text-warning">{fmt(ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges)}</span></div>
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Interest</span><span className="font-bold text-warning">{fmt(ledgerSummary.interest)}</span></div>
                   <Separator />
