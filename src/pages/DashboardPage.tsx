@@ -224,13 +224,24 @@ export default function DashboardPage() {
         if (!pid || !pf[pid]) return;
         const amt = e.amount || 0;
         switch (e.transaction_type) {
-          case "Expense": case "Vendor Payment": pf[pid].invested += amt; break;
+          case "Expense": case "Vendor Payment": case "Equipment Rental": pf[pid].invested += amt; break;
           case "Client Payment": case "Retention Release": pf[pid].received += amt; break;
           case "Fund Allocation": pf[pid].allocated += amt; break;
           case "Borrowing Interest": pf[pid].interest += amt; break;
           case "Borrowing": case "Credit Card Withdrawal":
             if (e.debit_account !== "Cash Account") pf[pid].invested += amt; break;
         }
+      });
+      // Add direct rental costs to per-project finance (for existing records without ledger)
+      Object.entries(rentalByProject).forEach(([pid, amt]) => {
+        if (pf[pid]) {
+          // Only add if not already in ledger
+          const ledgerRentalForProject = (ledger || []).filter((e: any) => e.project_id === pid && e.transaction_type === "Equipment Rental").reduce((s: number, e: any) => s + (e.amount || 0), 0);
+          if (ledgerRentalForProject === 0) {
+            pf[pid].invested += amt;
+          }
+        }
+      });
       });
       setProjectFinance(pf);
     };
