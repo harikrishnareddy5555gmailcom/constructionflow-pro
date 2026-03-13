@@ -11,7 +11,7 @@ import {
   TrendingUp, TrendingDown, AlertCircle, Wallet,
   ArrowDownRight, ArrowUpRight, IndianRupee, PiggyBank,
   Calculator, Banknote, Send, ArrowRight, Bell,
-  CalendarClock, AlertTriangle
+  CalendarClock, AlertTriangle, Truck
 } from "lucide-react";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
