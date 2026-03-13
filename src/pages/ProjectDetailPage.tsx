@@ -405,7 +405,7 @@ export default function ProjectDetailPage() {
       {/* Financial Summary – Admin only */}
       {showFinancials && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <StatCard title="Total Invested" value={fmt(totalInvested)} icon={Receipt} variant="warning" subtitle={`Exp: ${fmt(ledgerSummary.expenses)} + Vendor: ${fmt(ledgerSummary.vendorPayments)}`} />
+          <StatCard title="Total Invested" value={fmt(totalInvested)} icon={Receipt} variant="warning" subtitle={`Exp: ${fmt(ledgerSummary.expenses)} + Rental: ${fmt(effectiveRentalCost)} + Vendor: ${fmt(ledgerSummary.vendorPayments)}`} />
           <StatCard title="Total Received" value={fmt(totalReceived)} icon={CreditCard} variant="success" subtitle={`Payments: ${fmt(ledgerSummary.clientPayments)}`} />
           <StatCard title="Total Billed" value={fmt(ledgerSummary.totalBilled)} icon={Landmark} variant="accent" subtitle={`Retention held: ${fmt(ledgerSummary.retentionHeld - ledgerSummary.retentionReleased)}`} />
           <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid + totalRentalAdvance)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
