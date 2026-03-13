@@ -15,7 +15,8 @@ export type TransactionType =
   | "Fund Allocation"
   | "Capital Contribution"
   | "Capital Withdrawal"
-  | "Capital Return";
+  | "Capital Return"
+  | "Equipment Rental";
 
 export interface LedgerEntry {
   date: string;
