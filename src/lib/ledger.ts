@@ -98,12 +98,12 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
 
   if ((b.bank_charges || 0) > 0) {
     entries.push({
-      date: b.borrow_date, project_id: null,
+      date: b.borrow_date, project_id: chargesProjectId,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings", reference_id: b.id,
       debit_account: "Bank Charges Expense", credit_account: liabilityAccount,
       amount: b.bank_charges!,
-      description: `Bank charges – ${b.lender} (distributed on allocation)`,
+      description: `Bank charges – ${b.lender}`,
     });
   }
 
