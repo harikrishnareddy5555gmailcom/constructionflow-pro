@@ -253,7 +253,7 @@ export default function DashboardPage() {
   const profitPercent = totalInvested > 0 ? ((profit / totalInvested) * 100).toFixed(1) : "0";
   const outstandingDebt = totals.totalBorrowed + totals.borrowingCharges + totals.interestAccrued - totals.totalRepaid;
   const receivableFromClients = totals.totalBilled - totals.clientPayments;
-  const cashInHand = totals.totalBorrowed - totals.totalRepaid - totals.expenses - totals.vendorPayments + totals.clientPayments + totals.retentionReleased;
+  const cashInHand = totals.totalBorrowed - totals.totalRepaid - totals.expenses - totals.vendorPayments - totals.equipmentRental + totals.clientPayments + totals.retentionReleased;
 
   const investmentData = [
     { name: "Expenses", invested: totals.expenses, received: 0 },
