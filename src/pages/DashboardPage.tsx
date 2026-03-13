@@ -710,7 +710,11 @@ export default function DashboardPage() {
                   <span className="font-semibold">{fmt(totals.expenses)}</span>
                 </div>
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
-                  <span className="text-sm"><Banknote className="w-3.5 h-3.5 inline mr-1" />Vendor Payments</span>
+                  <span className="text-sm"><Truck className="w-3.5 h-3.5 inline mr-1" />Equipment Rentals</span>
+                  <span className="font-semibold">{fmt(totals.equipmentRental)}</span>
+                </div>
+                <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
+                  <span className="text-sm"><Banknote className="w-3.5 h-3.5 inline mr-1" />Vendor/Contract Payments</span>
                   <span className="font-semibold">{fmt(totals.vendorPayments)}</span>
                 </div>
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5">
