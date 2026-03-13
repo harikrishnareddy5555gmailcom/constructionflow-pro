@@ -207,7 +207,7 @@ export default function ProjectDetailPage() {
 
   const handleAddRental = async () => {
     if (!rName) { toast.error("Enter equipment name"); return; }
-    const { error } = await supabase.from("equipment_rentals").insert({
+    const { data, error } = await supabase.from("equipment_rentals").insert({
       project_id: id,
       equipment_name: rName,
       vendor: rVendor || null,
@@ -216,8 +216,15 @@ export default function ProjectDetailPage() {
       advance_paid: Number(rAdvance) || 0,
       start_date: rStart || null,
       end_date: rEnd || null,
-    });
-    if (error) { toast.error("Failed to add rental"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to add rental"); return; }
+    // Post ledger entry for advance payment
+    if (Number(rAdvance) > 0) {
+      await postLedger(rentalAdvanceLedger({
+        id: data.id, date: rStart || new Date().toISOString().split("T")[0],
+        project_id: id, amount: Number(rAdvance), equipment_name: rName,
+      }));
+    }
     toast.success("Equipment rental added");
     setAddRentalOpen(false);
     setRName(""); setRVendor(""); setRRate(""); setRAdvance(""); setRStart(""); setREnd("");
@@ -228,13 +235,19 @@ export default function ProjectDetailPage() {
     if (!selectedRental || !rpAmount || Number(rpAmount) <= 0) {
       toast.error("Enter valid amount"); return;
     }
-    const { error } = await supabase.from("rental_payments").insert({
+    const { data, error } = await supabase.from("rental_payments").insert({
       rental_id: selectedRental.id,
       amount: Number(rpAmount),
       date: rpDate,
       note: rpNote || null,
-    });
-    if (error) { toast.error("Failed to add payment"); return; }
+    }).select().single();
+    if (error || !data) { toast.error("Failed to add payment"); return; }
+    // Post ledger entry for rental payment
+    await postLedger(rentalPaymentLedger({
+      id: data.id, date: rpDate, project_id: selectedRental.project_id,
+      amount: Number(rpAmount), equipment_name: selectedRental.equipment_name,
+      note: rpNote || null,
+    }));
     toast.success("Payment recorded");
     setRpAmount(""); setRpNote(""); setShowRpForm(false);
     await fetchData();
