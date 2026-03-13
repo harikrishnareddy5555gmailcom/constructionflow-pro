@@ -257,6 +257,7 @@ export default function DashboardPage() {
 
   const investmentData = [
     { name: "Expenses", invested: totals.expenses, received: 0 },
+    { name: "Rentals", invested: totals.equipmentRental, received: 0 },
     { name: "Vendor Pay", invested: totals.vendorPayments, received: 0 },
     { name: "Charges", invested: totals.borrowingCharges, received: 0 },
     { name: "Interest", invested: totals.interestAccrued, received: 0 },
