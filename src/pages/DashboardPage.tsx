@@ -11,7 +11,7 @@ import {
   TrendingUp, TrendingDown, AlertCircle, Wallet,
   ArrowDownRight, ArrowUpRight, IndianRupee, PiggyBank,
   Calculator, Banknote, Send, ArrowRight, Bell,
-  CalendarClock, AlertTriangle
+  CalendarClock, AlertTriangle, Truck
 } from "lucide-react";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
@@ -67,13 +67,13 @@ export default function DashboardPage() {
     clientPayments: 0, retentionReleased: 0,
     totalBorrowed: 0, totalRepaid: 0,
     totalBilled: 0, retentionHeld: 0,
-    fundAllocated: 0,
+    fundAllocated: 0, equipmentRental: 0,
   });
   const [projectFinance, setProjectFinance] = useState<Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }>>({});
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }, { data: expenses }] = await Promise.all([
+      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }, { data: expenses }, { data: rentalData }, { data: rentalPayData }] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
         supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
@@ -83,6 +83,8 @@ export default function DashboardPage() {
         supabase.from("money_transfers").select("*"),
         supabase.from("payments").select("*").eq("status", "Received"),
         supabase.from("expenses").select("*"),
+        supabase.from("equipment_rentals").select("*"),
+        supabase.from("rental_payments").select("*"),
       ]);
 
       // Calculate person balances from borrowings + transfers + expenses
@@ -162,12 +164,31 @@ export default function DashboardPage() {
 
       setFundAllocations((allocs || []).map(a => ({ ...a, projectName: projMap[a.project_id] || "—" })));
 
+      // Calculate total rental costs from direct data (for existing records without ledger entries)
+      const directRentalAdvance = (rentalData || []).reduce((s: number, r: any) => s + (r.advance_paid || 0), 0);
+      const directRentalPayments = (rentalPayData || []).reduce((s: number, r: any) => s + (r.amount || 0), 0);
+      const directRentalTotal = directRentalAdvance + directRentalPayments;
+
+      // Per-project rental costs
+      const rentalByProject: Record<string, number> = {};
+      (rentalData || []).forEach((r: any) => {
+        if (r.project_id) {
+          rentalByProject[r.project_id] = (rentalByProject[r.project_id] || 0) + (r.advance_paid || 0);
+        }
+      });
+      const rentalIdToProject: Record<string, string> = {};
+      (rentalData || []).forEach((r: any) => { if (r.project_id) rentalIdToProject[r.id] = r.project_id; });
+      (rentalPayData || []).forEach((rp: any) => {
+        const pid = rentalIdToProject[rp.rental_id];
+        if (pid) rentalByProject[pid] = (rentalByProject[pid] || 0) + (rp.amount || 0);
+      });
+
       const t = {
         expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
         clientPayments: 0, retentionReleased: 0,
         totalBorrowed: 0, totalRepaid: 0,
         totalBilled: 0, retentionHeld: 0,
-        fundAllocated: 0,
+        fundAllocated: 0, equipmentRental: 0,
       };
 
       (ledger || []).forEach(e => {
@@ -186,8 +207,13 @@ export default function DashboardPage() {
           case "Retention Deduction": t.retentionHeld += amt; t.totalBilled += amt; break;
           case "Retention Release": t.retentionReleased += amt; break;
           case "Fund Allocation": t.fundAllocated += amt; break;
+          case "Equipment Rental": t.equipmentRental += amt; break;
         }
       });
+      // Use ledger rental if available, otherwise direct data
+      if (t.equipmentRental === 0 && directRentalTotal > 0) {
+        t.equipmentRental = directRentalTotal;
+      }
       setTotals(t);
 
       const pf: Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }> = {};
@@ -198,7 +224,7 @@ export default function DashboardPage() {
         if (!pid || !pf[pid]) return;
         const amt = e.amount || 0;
         switch (e.transaction_type) {
-          case "Expense": case "Vendor Payment": pf[pid].invested += amt; break;
+          case "Expense": case "Vendor Payment": case "Equipment Rental": pf[pid].invested += amt; break;
           case "Client Payment": case "Retention Release": pf[pid].received += amt; break;
           case "Fund Allocation": pf[pid].allocated += amt; break;
           case "Borrowing Interest": pf[pid].interest += amt; break;
@@ -206,21 +232,32 @@ export default function DashboardPage() {
             if (e.debit_account !== "Cash Account") pf[pid].invested += amt; break;
         }
       });
+      // Add direct rental costs to per-project finance (for existing records without ledger)
+      Object.entries(rentalByProject).forEach(([pid, amt]) => {
+        if (pf[pid]) {
+          // Only add if not already in ledger
+          const ledgerRentalForProject = (ledger || []).filter((e: any) => e.project_id === pid && e.transaction_type === "Equipment Rental").reduce((s: number, e: any) => s + (e.amount || 0), 0);
+          if (ledgerRentalForProject === 0) {
+            pf[pid].invested += amt;
+          }
+        }
+      });
       setProjectFinance(pf);
     };
     fetchAll();
   }, []);
 
-  const totalInvested = totals.expenses + totals.vendorPayments + totals.borrowingCharges + totals.interestAccrued;
+  const totalInvested = totals.expenses + totals.vendorPayments + totals.borrowingCharges + totals.interestAccrued + totals.equipmentRental;
   const totalReceived = totals.clientPayments + totals.retentionReleased;
   const profit = totalReceived - totalInvested;
   const profitPercent = totalInvested > 0 ? ((profit / totalInvested) * 100).toFixed(1) : "0";
   const outstandingDebt = totals.totalBorrowed + totals.borrowingCharges + totals.interestAccrued - totals.totalRepaid;
   const receivableFromClients = totals.totalBilled - totals.clientPayments;
-  const cashInHand = totals.totalBorrowed - totals.totalRepaid - totals.expenses - totals.vendorPayments + totals.clientPayments + totals.retentionReleased;
+  const cashInHand = totals.totalBorrowed - totals.totalRepaid - totals.expenses - totals.vendorPayments - totals.equipmentRental + totals.clientPayments + totals.retentionReleased;
 
   const investmentData = [
     { name: "Expenses", invested: totals.expenses, received: 0 },
+    { name: "Rentals", invested: totals.equipmentRental, received: 0 },
     { name: "Vendor Pay", invested: totals.vendorPayments, received: 0 },
     { name: "Charges", invested: totals.borrowingCharges, received: 0 },
     { name: "Interest", invested: totals.interestAccrued, received: 0 },
@@ -673,7 +710,11 @@ export default function DashboardPage() {
                   <span className="font-semibold">{fmt(totals.expenses)}</span>
                 </div>
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
-                  <span className="text-sm"><Banknote className="w-3.5 h-3.5 inline mr-1" />Vendor Payments</span>
+                  <span className="text-sm"><Truck className="w-3.5 h-3.5 inline mr-1" />Equipment Rentals</span>
+                  <span className="font-semibold">{fmt(totals.equipmentRental)}</span>
+                </div>
+                <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
+                  <span className="text-sm"><Banknote className="w-3.5 h-3.5 inline mr-1" />Vendor/Contract Payments</span>
                   <span className="font-semibold">{fmt(totals.vendorPayments)}</span>
                 </div>
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5">

@@ -15,7 +15,8 @@ export type TransactionType =
   | "Fund Allocation"
   | "Capital Contribution"
   | "Capital Withdrawal"
-  | "Capital Return";
+  | "Capital Return"
+  | "Equipment Rental";
 
 export interface LedgerEntry {
   date: string;
@@ -82,38 +83,38 @@ export function borrowingLedger(b: { id: string; borrow_date: string; borrowed_a
     description: `${isCreditCard ? "Credit card" : isPersonal ? "Personal borrowing" : "Loan"} from ${b.lender}`,
   });
 
-  // Charges are recorded at borrowing level (general) — they get proportionally attributed
-  // to projects when funds are allocated via fundAllocationLedger
+  // Charges: attribute to project if project_id is set, otherwise null (distributed via allocations)
+  const chargesProjectId = b.project_id || null;
   if ((b.processing_fee || 0) > 0) {
     entries.push({
-      date: b.borrow_date, project_id: null,
+      date: b.borrow_date, project_id: chargesProjectId,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings", reference_id: b.id,
       debit_account: "Processing Charge Expense", credit_account: liabilityAccount,
       amount: b.processing_fee!,
-      description: `Processing fee – ${b.lender} (distributed on allocation)`,
+      description: `Processing fee – ${b.lender}`,
     });
   }
 
   if ((b.bank_charges || 0) > 0) {
     entries.push({
-      date: b.borrow_date, project_id: null,
+      date: b.borrow_date, project_id: chargesProjectId,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings", reference_id: b.id,
       debit_account: "Bank Charges Expense", credit_account: liabilityAccount,
       amount: b.bank_charges!,
-      description: `Bank charges – ${b.lender} (distributed on allocation)`,
+      description: `Bank charges – ${b.lender}`,
     });
   }
 
   if ((b.penalty_charges || 0) > 0) {
     entries.push({
-      date: b.borrow_date, project_id: null,
+      date: b.borrow_date, project_id: chargesProjectId,
       transaction_type: isCreditCard ? "Credit Card Withdrawal" : "Borrowing",
       reference_module: "borrowings", reference_id: b.id,
       debit_account: "Penalty Expense", credit_account: liabilityAccount,
       amount: b.penalty_charges!,
-      description: `Penalty – ${b.lender} (distributed on allocation)`,
+      description: `Penalty – ${b.lender}`,
     });
   }
 
@@ -267,6 +268,35 @@ export function retentionReleaseLedger(r: { id: string; date: string; project_id
     credit_account: "Retention Receivable",
     amount: r.amount,
     description: "Retention released",
+  }];
+}
+
+export function rentalPaymentLedger(r: { id: string; date: string; project_id?: string | null; amount: number; equipment_name: string; note?: string | null }): LedgerEntry[] {
+  return [{
+    date: r.date,
+    project_id: r.project_id,
+    transaction_type: "Equipment Rental",
+    reference_module: "rental_payments",
+    reference_id: r.id,
+    debit_account: "Equipment Rental Expense",
+    credit_account: "Cash Account",
+    amount: r.amount,
+    description: r.note || `Rental payment – ${r.equipment_name}`,
+  }];
+}
+
+export function rentalAdvanceLedger(r: { id: string; date: string; project_id?: string | null; amount: number; equipment_name: string }): LedgerEntry[] {
+  if (r.amount <= 0) return [];
+  return [{
+    date: r.date,
+    project_id: r.project_id,
+    transaction_type: "Equipment Rental",
+    reference_module: "equipment_rentals",
+    reference_id: r.id,
+    debit_account: "Equipment Rental Expense",
+    credit_account: "Cash Account",
+    amount: r.amount,
+    description: `Advance payment – ${r.equipment_name}`,
   }];
 }
 
