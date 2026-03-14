@@ -59,7 +59,7 @@ export default function DashboardPage() {
   const [borrowingDetails, setBorrowingDetails] = useState<any[]>([]);
   const [fundAllocations, setFundAllocations] = useState<any[]>([]);
   const [reminders, setReminders] = useState<any[]>([]);
-  const [personBalances, setPersonBalances] = useState<Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number; expenses: number }>>({});
+  const [personBalances, setPersonBalances] = useState<Record<string, { netBorrowed: number; given: number; received: number; personal: number; expenses: number; rentalPaid: number }>>({});
   const [personTransactions, setPersonTransactions] = useState<{ name: string; type: string; amount: number; date: string; detail: string; direction: "in" | "out" }[]>([]);
   const [showHistory, setShowHistory] = useState<string | null>(null);
   const [totals, setTotals] = useState({
@@ -67,15 +67,20 @@ export default function DashboardPage() {
     clientPayments: 0, retentionReleased: 0,
     totalBorrowed: 0, totalRepaid: 0,
     totalBilled: 0, retentionHeld: 0,
-    fundAllocated: 0, equipmentRental: 0,
+    fundAllocated: 0, equipmentRental: 0, contractPayments: 0,
   });
   const [projectFinance, setProjectFinance] = useState<Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }>>({});
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [{ data: proj }, { data: ledger }, { data: borr }, { data: allocs }, { data: intEntries }, { data: rems }, { data: transfers }, { data: payments }, { data: expenses }, { data: rentalData }, { data: rentalPayData }] = await Promise.all([
+      const [
+        { data: proj }, { data: borr }, { data: allocs }, { data: intEntries },
+        { data: rems }, { data: transfers }, { data: payments }, { data: expenses },
+        { data: rentalData }, { data: rentalPayData }, { data: contractPayData },
+        { data: repayData }, { data: billsData }, { data: workContracts },
+        { data: partners }, { data: ledger },
+      ] = await Promise.all([
         supabase.from("projects").select("*").order("created_at", { ascending: false }),
-        supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
         supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
         supabase.from("fund_allocations").select("*"),
         supabase.from("interest_entries").select("*"),
@@ -85,22 +90,42 @@ export default function DashboardPage() {
         supabase.from("expenses").select("*"),
         supabase.from("equipment_rentals").select("*"),
         supabase.from("rental_payments").select("*"),
+        supabase.from("contract_payments").select("*"),
+        supabase.from("repayments").select("*"),
+        supabase.from("bills").select("*"),
+        supabase.from("work_contracts").select("*"),
+        supabase.from("partners").select("*"),
+        supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, project_id"),
       ]);
 
-      // Calculate person balances from borrowings + transfers + expenses
-      const pb: Record<string, { borrowed: number; given: number; received: number; personal: number; paymentCredits: number; expenses: number }> = {};
+      // ── Partner name lookup ──
+      const partnerMap: Record<string, string> = {};
+      (partners || []).forEach((p: any) => { partnerMap[p.id] = p.name; });
+
+      // ── Contract → project mapping ──
+      const contractToProject: Record<string, string | null> = {};
+      (workContracts || []).forEach((wc: any) => { contractToProject[wc.id] = wc.project_id; });
+
+      // ── Person Balances (NET borrowed, transfers, expenses) ──
+      const pb: Record<string, { netBorrowed: number; given: number; received: number; personal: number; expenses: number; rentalPaid: number }> = {};
       const txns: { name: string; type: string; amount: number; date: string; detail: string; direction: "in" | "out" }[] = [];
       const ensurePerson = (name: string) => {
         if (!name) return;
-        if (!pb[name]) pb[name] = { borrowed: 0, given: 0, received: 0, personal: 0, paymentCredits: 0, expenses: 0 };
+        if (!pb[name]) pb[name] = { netBorrowed: 0, given: 0, received: 0, personal: 0, expenses: 0, rentalPaid: 0 };
       };
+
+      // Borrowings → partner gets NET cash (borrowed - charges)
       (borr || []).forEach(b => {
         if (b.borrowed_by) {
           ensurePerson(b.borrowed_by);
-          pb[b.borrowed_by].borrowed += b.borrowed_amount;
-          txns.push({ name: b.borrowed_by, type: "Borrowing", amount: b.borrowed_amount, date: b.borrow_date, detail: `From ${b.lender}`, direction: "in" });
+          const charges = (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0);
+          const netAmount = b.borrowed_amount - charges;
+          pb[b.borrowed_by].netBorrowed += netAmount;
+          txns.push({ name: b.borrowed_by, type: "Borrowing (Net)", amount: netAmount, date: b.borrow_date, detail: `From ${b.lender} (Gross ${fmt(b.borrowed_amount)}, Charges ${fmt(charges)})`, direction: "in" });
         }
       });
+
+      // Transfers → person-to-person, NOT project cost
       (transfers || []).forEach((t: any) => {
         ensurePerson(t.from_person);
         ensurePerson(t.to_person);
@@ -112,27 +137,46 @@ export default function DashboardPage() {
         txns.push({ name: t.from_person, type: "Transfer Out", amount: t.amount, date: t.date, detail: `To ${t.to_person}${t.purpose ? ` (${t.purpose})` : ""}`, direction: "out" });
         txns.push({ name: t.to_person, type: "Transfer In", amount: t.amount, date: t.date, detail: `From ${t.from_person}${t.purpose ? ` (${t.purpose})` : ""}`, direction: "in" });
       });
-      // Add payment credits
-      (payments || []).forEach((p: any) => {
-        if (p.received_by) {
-          ensurePerson(p.received_by);
-          pb[p.received_by].paymentCredits += p.amount || 0;
-          txns.push({ name: p.received_by, type: "Bill Payment", amount: p.amount, date: p.date || p.created_at?.split("T")[0], detail: `Bill ${p.bill_number || "—"}`, direction: "in" });
-        }
-      });
-      // Add expenses per person
+
+      // Expenses per person
       (expenses || []).forEach((e: any) => {
-        if (e.added_by) {
-          ensurePerson(e.added_by);
-          pb[e.added_by].expenses += e.amount || 0;
-          txns.push({ name: e.added_by, type: "Expense", amount: e.amount, date: e.date, detail: e.description || e.category || "Expense", direction: "out" });
+        const personName = e.paid_by_partner_id ? partnerMap[e.paid_by_partner_id] : e.added_by;
+        if (personName) {
+          ensurePerson(personName);
+          pb[personName].expenses += e.amount || 0;
+          txns.push({ name: personName, type: "Expense", amount: e.amount, date: e.date, detail: e.description || e.category || "Expense", direction: "out" });
         }
       });
+
+      // Rental payments per person (using paid_by_partner_id)
+      (rentalPayData || []).forEach((rp: any) => {
+        if (rp.paid_by_partner_id) {
+          const personName = partnerMap[rp.paid_by_partner_id];
+          if (personName) {
+            ensurePerson(personName);
+            pb[personName].rentalPaid += rp.amount || 0;
+            txns.push({ name: personName, type: "Rental Payment", amount: rp.amount, date: rp.date, detail: rp.note || "Equipment rental", direction: "out" });
+          }
+        }
+      });
+
+      // Rental advances per person
+      (rentalData || []).forEach((r: any) => {
+        if (r.paid_by_partner_id && (r.advance_paid || 0) > 0) {
+          const personName = partnerMap[r.paid_by_partner_id];
+          if (personName) {
+            ensurePerson(personName);
+            pb[personName].rentalPaid += r.advance_paid;
+            txns.push({ name: personName, type: "Rental Advance", amount: r.advance_paid, date: r.start_date || r.created_at?.split("T")[0], detail: r.equipment_name, direction: "out" });
+          }
+        }
+      });
+
       txns.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       setPersonTransactions(txns);
       setPersonBalances(pb);
 
-      // Enrich reminders with borrowing info
+      // ── Enrich reminders ──
       if (rems && rems.length > 0) {
         const bMap = Object.fromEntries((borr || []).map((b: any) => [b.id, b]));
         setReminders(rems.map(r => ({
@@ -164,17 +208,57 @@ export default function DashboardPage() {
 
       setFundAllocations((allocs || []).map(a => ({ ...a, projectName: projMap[a.project_id] || "—" })));
 
-      // Calculate total rental costs from direct data (for existing records without ledger entries)
+      // ── Calculate totals from DIRECT SOURCE TABLES (not ledger) ──
       const directRentalAdvance = (rentalData || []).reduce((s: number, r: any) => s + (r.advance_paid || 0), 0);
       const directRentalPayments = (rentalPayData || []).reduce((s: number, r: any) => s + (r.amount || 0), 0);
       const directRentalTotal = directRentalAdvance + directRentalPayments;
+      const directContractPayments = (contractPayData || []).reduce((s: number, cp: any) => s + (cp.amount || 0), 0);
+      const directExpenses = (expenses || []).reduce((s: number, e: any) => s + (e.amount || 0), 0);
+      const directCharges = (borr || []).reduce((s: number, b: any) => s + (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0), 0);
+      const directInterest = (intEntries || []).reduce((s: number, ie: any) => s + (ie.amount || 0), 0);
+      const directClientPayments = (payments || []).reduce((s: number, p: any) => s + (p.amount || 0), 0);
+      const directBorrowed = (borr || []).reduce((s: number, b: any) => s + (b.borrowed_amount || 0), 0);
+      const directRepaid = (repayData || []).reduce((s: number, r: any) => s + (r.amount || 0), 0);
+      const directBilled = (billsData || []).reduce((s: number, b: any) => s + (b.amount || 0), 0);
+      const directRetentionHeld = (billsData || []).reduce((s: number, b: any) => s + (b.retention_amount || 0), 0);
+      const directAllocated = (allocs || []).reduce((s: number, a: any) => s + (a.amount || 0), 0);
 
-      // Per-project rental costs
+      // Retention released from ledger (no direct table for this)
+      let retentionReleased = 0;
+      (ledger || []).forEach(e => {
+        if (e.transaction_type === "Retention Release") retentionReleased += (e.amount || 0);
+      });
+
+      const t = {
+        expenses: directExpenses,
+        vendorPayments: directContractPayments,
+        borrowingCharges: directCharges,
+        interestAccrued: directInterest,
+        clientPayments: directClientPayments,
+        retentionReleased,
+        totalBorrowed: directBorrowed,
+        totalRepaid: directRepaid,
+        totalBilled: directBilled,
+        retentionHeld: directRetentionHeld,
+        fundAllocated: directAllocated,
+        equipmentRental: directRentalTotal,
+        contractPayments: directContractPayments,
+      };
+      setTotals(t);
+
+      // ── Per-project finance from direct source tables ──
+      const pf: Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }> = {};
+      (proj || []).forEach(p => { pf[p.id] = { name: p.name, invested: 0, received: 0, allocated: 0, interest: 0 }; });
+
+      // Expenses by project
+      (expenses || []).forEach((e: any) => {
+        if (e.project_id && pf[e.project_id]) pf[e.project_id].invested += (e.amount || 0);
+      });
+
+      // Rental by project
       const rentalByProject: Record<string, number> = {};
       (rentalData || []).forEach((r: any) => {
-        if (r.project_id) {
-          rentalByProject[r.project_id] = (rentalByProject[r.project_id] || 0) + (r.advance_paid || 0);
-        }
+        if (r.project_id) rentalByProject[r.project_id] = (rentalByProject[r.project_id] || 0) + (r.advance_paid || 0);
       });
       const rentalIdToProject: Record<string, string> = {};
       (rentalData || []).forEach((r: any) => { if (r.project_id) rentalIdToProject[r.id] = r.project_id; });
@@ -182,83 +266,57 @@ export default function DashboardPage() {
         const pid = rentalIdToProject[rp.rental_id];
         if (pid) rentalByProject[pid] = (rentalByProject[pid] || 0) + (rp.amount || 0);
       });
-
-      const t = {
-        expenses: 0, vendorPayments: 0, borrowingCharges: 0, interestAccrued: 0,
-        clientPayments: 0, retentionReleased: 0,
-        totalBorrowed: 0, totalRepaid: 0,
-        totalBilled: 0, retentionHeld: 0,
-        fundAllocated: 0, equipmentRental: 0,
-      };
-
-      (ledger || []).forEach(e => {
-        const amt = e.amount || 0;
-        switch (e.transaction_type) {
-          case "Expense": t.expenses += amt; break;
-          case "Vendor Payment": t.vendorPayments += amt; break;
-          case "Borrowing": case "Credit Card Withdrawal":
-            if (e.debit_account === "Cash Account") t.totalBorrowed += amt;
-            else t.borrowingCharges += amt;
-            break;
-          case "Borrowing Interest": t.interestAccrued += amt; break;
-          case "Borrowing Repayment": t.totalRepaid += amt; break;
-          case "Client Bill": t.totalBilled += amt; break;
-          case "Client Payment": t.clientPayments += amt; break;
-          case "Retention Deduction": t.retentionHeld += amt; t.totalBilled += amt; break;
-          case "Retention Release": t.retentionReleased += amt; break;
-          case "Fund Allocation": t.fundAllocated += amt; break;
-          case "Equipment Rental": t.equipmentRental += amt; break;
-        }
-      });
-      // Use ledger rental if available, otherwise direct data
-      if (t.equipmentRental === 0 && directRentalTotal > 0) {
-        t.equipmentRental = directRentalTotal;
-      }
-      setTotals(t);
-
-      const pf: Record<string, { name: string; invested: number; received: number; allocated: number; interest: number }> = {};
-      (proj || []).forEach(p => { pf[p.id] = { name: p.name, invested: 0, received: 0, allocated: 0, interest: 0 }; });
-
-      (ledger || []).forEach(e => {
-        const pid = e.project_id;
-        if (!pid || !pf[pid]) return;
-        const amt = e.amount || 0;
-        switch (e.transaction_type) {
-          case "Expense": case "Vendor Payment": case "Equipment Rental": pf[pid].invested += amt; break;
-          case "Client Payment": case "Retention Release": pf[pid].received += amt; break;
-          case "Fund Allocation": pf[pid].allocated += amt; break;
-          case "Borrowing Interest": pf[pid].interest += amt; break;
-          case "Borrowing": case "Credit Card Withdrawal":
-            if (e.debit_account !== "Cash Account") pf[pid].invested += amt; break;
-        }
-      });
-      // Add direct rental costs to per-project finance (for existing records without ledger)
       Object.entries(rentalByProject).forEach(([pid, amt]) => {
-        if (pf[pid]) {
-          // Only add if not already in ledger
-          const ledgerRentalForProject = (ledger || []).filter((e: any) => e.project_id === pid && e.transaction_type === "Equipment Rental").reduce((s: number, e: any) => s + (e.amount || 0), 0);
-          if (ledgerRentalForProject === 0) {
-            pf[pid].invested += amt;
-          }
+        if (pf[pid]) pf[pid].invested += amt;
+      });
+
+      // Contract payments by project
+      (contractPayData || []).forEach((cp: any) => {
+        const pid = contractToProject[cp.contract_id];
+        if (pid && pf[pid]) pf[pid].invested += (cp.amount || 0);
+      });
+
+      // Borrowing charges by project
+      (borr || []).forEach((b: any) => {
+        if (b.project_id && pf[b.project_id]) {
+          pf[b.project_id].invested += (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0);
         }
       });
+
+      // Interest by project
+      (intEntries || []).forEach((ie: any) => {
+        if (ie.project_id && pf[ie.project_id]) pf[ie.project_id].interest += (ie.amount || 0);
+      });
+
+      // Client payments by project
+      (payments || []).forEach((p: any) => {
+        if (p.project_id && pf[p.project_id]) pf[p.project_id].received += (p.amount || 0);
+      });
+
+      // Fund allocations
+      (allocs || []).forEach((a: any) => {
+        if (a.project_id && pf[a.project_id]) pf[a.project_id].allocated += (a.amount || 0);
+      });
+
       setProjectFinance(pf);
     };
     fetchAll();
   }, []);
 
-  const totalInvested = totals.expenses + totals.vendorPayments + totals.borrowingCharges + totals.interestAccrued + totals.equipmentRental;
+  // ── Computed values from DIRECT source data ──
+  const totalInvested = totals.expenses + totals.equipmentRental + totals.vendorPayments + totals.borrowingCharges + totals.interestAccrued;
   const totalReceived = totals.clientPayments + totals.retentionReleased;
   const profit = totalReceived - totalInvested;
   const profitPercent = totalInvested > 0 ? ((profit / totalInvested) * 100).toFixed(1) : "0";
-  const outstandingDebt = totals.totalBorrowed + totals.borrowingCharges + totals.interestAccrued - totals.totalRepaid;
+  const netBorrowed = totals.totalBorrowed - totals.borrowingCharges;
+  const outstandingDebt = totals.totalBorrowed + totals.interestAccrued - totals.totalRepaid;
   const receivableFromClients = totals.totalBilled - totals.clientPayments;
-  const cashInHand = totals.totalBorrowed - totals.totalRepaid - totals.expenses - totals.vendorPayments - totals.equipmentRental + totals.clientPayments + totals.retentionReleased;
+  const cashInHand = netBorrowed + totals.clientPayments + totals.retentionReleased - totals.expenses - totals.vendorPayments - totals.equipmentRental;
 
   const investmentData = [
     { name: "Expenses", invested: totals.expenses, received: 0 },
     { name: "Rentals", invested: totals.equipmentRental, received: 0 },
-    { name: "Vendor Pay", invested: totals.vendorPayments, received: 0 },
+    { name: "Contract Pay", invested: totals.vendorPayments, received: 0 },
     { name: "Charges", invested: totals.borrowingCharges, received: 0 },
     { name: "Interest", invested: totals.interestAccrued, received: 0 },
     { name: "Client Pay", invested: 0, received: totals.clientPayments },
@@ -300,7 +358,7 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* KPI CARDS - Fixed grid */}
+      {/* KPI CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <Card className="bg-primary/5 border-primary/20">
           <CardContent className="p-4">
@@ -320,7 +378,7 @@ export default function DashboardPage() {
               <div className="min-w-0">
                 <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Cash In Hand</p>
                 <p className="text-xl font-bold mt-0.5">{fmt(cashInHand)}</p>
-                <p className="text-[10px] text-muted-foreground truncate">Inflows − Outflows</p>
+                <p className="text-[10px] text-muted-foreground truncate">Net Borrow + Client − Costs</p>
               </div>
               <div className="p-2 rounded-lg bg-accent/10 shrink-0"><Wallet className="w-4 h-4 text-accent" /></div>
             </div>
@@ -430,13 +488,13 @@ export default function DashboardPage() {
         <Card className="border-primary/20">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
-              <User className="w-4 h-4 text-primary" /> Person Balances — Who Has How Much
+              <User className="w-4 h-4 text-primary" /> Partner Balances — Who Has How Much
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {Object.entries(personBalances).map(([name, bal]) => {
-                const holding = bal.paymentCredits + bal.borrowed + bal.received - bal.given - bal.expenses;
+                const holding = bal.netBorrowed + bal.received - bal.given - bal.expenses - bal.rentalPaid;
                 return (
                   <div key={name} className="p-4 rounded-xl border bg-card space-y-2">
                     <div className="flex items-center gap-2">
@@ -450,16 +508,10 @@ export default function DashboardPage() {
                       </Button>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      {bal.paymentCredits > 0 && (
-                        <div className="p-2 rounded-lg bg-accent/10 col-span-2">
-                          <p className="text-muted-foreground text-[10px]">Bill Payments Credited</p>
-                          <p className="font-bold text-accent-foreground">{fmt(bal.paymentCredits)}</p>
-                        </div>
-                      )}
-                      {bal.borrowed > 0 && (
+                      {bal.netBorrowed > 0 && (
                         <div className="p-2 rounded-lg bg-muted/50">
-                          <p className="text-muted-foreground text-[10px]">Borrowed</p>
-                          <p className="font-bold">{fmt(bal.borrowed)}</p>
+                          <p className="text-muted-foreground text-[10px]">Net Borrowed</p>
+                          <p className="font-bold">{fmt(bal.netBorrowed)}</p>
                         </div>
                       )}
                       {bal.received > 0 && (
@@ -480,6 +532,12 @@ export default function DashboardPage() {
                           <p className="font-bold text-destructive">{fmt(bal.expenses)}</p>
                         </div>
                       )}
+                      {bal.rentalPaid > 0 && (
+                        <div className="p-2 rounded-lg bg-destructive/5">
+                          <p className="text-muted-foreground text-[10px]">Rental Paid</p>
+                          <p className="font-bold text-destructive">{fmt(bal.rentalPaid)}</p>
+                        </div>
+                      )}
                       {bal.personal > 0 && (
                         <div className="p-2 rounded-lg bg-warning/5">
                           <p className="text-muted-foreground text-[10px]">Personal Use</p>
@@ -492,7 +550,7 @@ export default function DashboardPage() {
                         <span className="text-xs text-muted-foreground">Net Holding</span>
                         <span className={cn("font-bold text-sm", holding >= 0 ? "text-primary" : "text-destructive")}>{fmt(holding)}</span>
                       </div>
-                      <p className="text-[9px] text-muted-foreground mt-0.5">= Credits + Borrowed + Received − Given − Expenses</p>
+                      <p className="text-[9px] text-muted-foreground mt-0.5">= Net Borrowed + Received − Given − Expenses − Rental</p>
                     </div>
 
                     {/* Transaction History */}
@@ -525,35 +583,34 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* MONEY FLOW DIAGRAM — Visual overview */}
+      {/* MONEY FLOW DIAGRAM */}
       {Object.keys(personBalances).length > 0 && (
         <Card className="border-accent/20">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
-              <ArrowRight className="w-4 h-4 text-accent-foreground" /> Money Flow — Bill → Person → Transfers → Balance
+              <ArrowRight className="w-4 h-4 text-accent-foreground" /> Money Flow — Borrowed → Transfers → Expenses → Balance
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             <div className="flex flex-col items-center gap-3">
-              {/* Step 1: Bill Credited */}
-              <div className="w-full max-w-lg p-3 rounded-xl bg-success/5 border border-success/20 text-center">
-                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 1 — Client Bill Payment Credited</p>
-                <p className="text-lg font-bold text-success mt-1">
-                  {fmt(Object.values(personBalances).reduce((s, b) => s + b.paymentCredits, 0))}
-                </p>
+              {/* Step 1: Net Borrowed */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 1 — Net Cash from Borrowings</p>
+                <p className="text-lg font-bold text-primary mt-1">{fmt(netBorrowed)}</p>
+                <p className="text-[10px] text-muted-foreground">Gross {fmt(totals.totalBorrowed)} − Charges {fmt(totals.borrowingCharges)}</p>
                 <div className="flex justify-center gap-4 mt-2">
-                  {Object.entries(personBalances).filter(([_, b]) => b.paymentCredits > 0).map(([name, b]) => (
-                    <Badge key={name} variant="outline" className="bg-success/10 text-success border-success/20">
-                      {name}: {fmt(b.paymentCredits)}
+                  {Object.entries(personBalances).filter(([_, b]) => b.netBorrowed > 0).map(([name, b]) => (
+                    <Badge key={name} variant="outline" className="bg-primary/10 text-primary border-primary/20">
+                      {name}: {fmt(b.netBorrowed)}
                     </Badge>
                   ))}
                 </div>
               </div>
               <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
 
-              {/* Step 2: Person Accounts */}
-              <div className="w-full max-w-lg p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
-                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 2 — Person Accounts (Credits + Borrowings)</p>
+              {/* Step 2: Person Cash Holdings */}
+              <div className="w-full max-w-lg p-3 rounded-xl bg-accent/5 border border-accent/20 text-center">
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 2 — Partner Cash (Net Borrowed)</p>
                 <div className="flex justify-center gap-4 mt-2">
                   {Object.entries(personBalances).map(([name, b]) => (
                     <div key={name} className="text-center">
@@ -561,7 +618,7 @@ export default function DashboardPage() {
                         {name.charAt(0)}
                       </div>
                       <p className="text-xs font-semibold mt-1">{name}</p>
-                      <p className="text-xs text-muted-foreground">{fmt(b.paymentCredits + b.borrowed)}</p>
+                      <p className="text-xs text-muted-foreground">{fmt(b.netBorrowed)}</p>
                     </div>
                   ))}
                 </div>
@@ -570,7 +627,7 @@ export default function DashboardPage() {
 
               {/* Step 3: Transfers between persons */}
               <div className="w-full max-w-lg p-3 rounded-xl bg-warning/5 border border-warning/20 text-center">
-                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 3 — Transfers Between Persons</p>
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 3 — Transfers Between Partners (NOT cost)</p>
                 <div className="flex justify-center gap-4 mt-2 flex-wrap">
                   {Object.entries(personBalances).filter(([_, b]) => b.given > 0 || b.received > 0).map(([name, b]) => (
                     <div key={name} className="text-center">
@@ -583,16 +640,16 @@ export default function DashboardPage() {
               </div>
               <ArrowDownRight className="w-5 h-5 text-muted-foreground rotate-45" />
 
-              {/* Step 4: Expenses spent */}
+              {/* Step 4: Expenses + Rental spent */}
               <div className="w-full max-w-lg p-3 rounded-xl bg-destructive/5 border border-destructive/20 text-center">
-                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Expenses Spent</p>
+                <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 4 — Money Spent (Expenses + Rental)</p>
                 <p className="text-lg font-bold text-destructive mt-1">
-                  {fmt(Object.values(personBalances).reduce((s, b) => s + b.expenses, 0))}
+                  {fmt(Object.values(personBalances).reduce((s, b) => s + b.expenses + b.rentalPaid, 0))}
                 </p>
-                <div className="flex justify-center gap-4 mt-2">
-                  {Object.entries(personBalances).filter(([_, b]) => b.expenses > 0).map(([name, b]) => (
+                <div className="flex justify-center gap-4 mt-2 flex-wrap">
+                  {Object.entries(personBalances).filter(([_, b]) => b.expenses > 0 || b.rentalPaid > 0).map(([name, b]) => (
                     <Badge key={name} variant="outline" className="bg-destructive/10 text-destructive border-destructive/20">
-                      {name}: {fmt(b.expenses)}
+                      {name}: {fmt(b.expenses + b.rentalPaid)}
                     </Badge>
                   ))}
                 </div>
@@ -604,7 +661,7 @@ export default function DashboardPage() {
                 <p className="text-[10px] uppercase text-muted-foreground font-medium tracking-wide">Step 5 — Current Net Holding</p>
                 <div className="flex justify-center gap-6 mt-2">
                   {Object.entries(personBalances).map(([name, b]) => {
-                    const holding = b.paymentCredits + b.borrowed + b.received - b.given - b.expenses;
+                    const holding = b.netBorrowed + b.received - b.given - b.expenses - b.rentalPaid;
                     return (
                       <div key={name} className="text-center">
                         <div className={cn("w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg mx-auto",
@@ -655,7 +712,11 @@ export default function DashboardPage() {
                 {borrowingDetails.length === 0 && <p className="text-sm text-muted-foreground px-3">No borrowings yet</p>}
               </div>
               {borrowingDetails.length > 0 && (
-                <div className="flex justify-end font-bold text-sm px-3">Total Borrowed: {fmt(totals.totalBorrowed)}</div>
+                <div className="flex justify-end gap-4 font-bold text-sm px-3">
+                  <span>Gross: {fmt(totals.totalBorrowed)}</span>
+                  <span className="text-warning">Charges: {fmt(totals.borrowingCharges)}</span>
+                  <span className="text-primary">Net: {fmt(netBorrowed)}</span>
+                </div>
               )}
             </div>
 
@@ -686,7 +747,7 @@ export default function DashboardPage() {
                   })()}
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/30">
                     <span className="text-sm text-muted-foreground">Unallocated (in hand)</span>
-                    <span className="font-bold text-sm">{fmt(totals.totalBorrowed - totals.borrowingCharges - totals.fundAllocated)}</span>
+                    <span className="font-bold text-sm">{fmt(netBorrowed - totals.fundAllocated)}</span>
                   </div>
                 </div>
               ) : (
@@ -714,7 +775,7 @@ export default function DashboardPage() {
                   <span className="font-semibold">{fmt(totals.equipmentRental)}</span>
                 </div>
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50">
-                  <span className="text-sm"><Banknote className="w-3.5 h-3.5 inline mr-1" />Vendor/Contract Payments</span>
+                  <span className="text-sm"><Banknote className="w-3.5 h-3.5 inline mr-1" />Contract Payments</span>
                   <span className="font-semibold">{fmt(totals.vendorPayments)}</span>
                 </div>
                 <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5">
@@ -808,9 +869,10 @@ export default function DashboardPage() {
           <CardTitle className="text-base flex items-center gap-2"><Landmark className="w-4 h-4" /> Borrowing Summary</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
-            <div className="p-3 rounded-lg bg-muted/50"><p className="text-[10px] text-muted-foreground uppercase">Total Borrowed</p><p className="text-base font-bold mt-0.5">{fmt(totals.totalBorrowed)}</p></div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 text-center">
+            <div className="p-3 rounded-lg bg-muted/50"><p className="text-[10px] text-muted-foreground uppercase">Gross Borrowed</p><p className="text-base font-bold mt-0.5">{fmt(totals.totalBorrowed)}</p></div>
             <div className="p-3 rounded-lg bg-warning/5"><p className="text-[10px] text-muted-foreground uppercase">Charges</p><p className="text-base font-bold text-warning mt-0.5">{fmt(totals.borrowingCharges)}</p></div>
+            <div className="p-3 rounded-lg bg-primary/5"><p className="text-[10px] text-muted-foreground uppercase">Net Received</p><p className="text-base font-bold text-primary mt-0.5">{fmt(netBorrowed)}</p></div>
             <div className="p-3 rounded-lg bg-warning/5"><p className="text-[10px] text-muted-foreground uppercase">Interest</p><p className="text-base font-bold text-warning mt-0.5">{fmt(totals.interestAccrued)}</p></div>
             <div className="p-3 rounded-lg bg-primary/5"><p className="text-[10px] text-muted-foreground uppercase">Allocated</p><p className="text-base font-bold text-primary mt-0.5">{fmt(totals.fundAllocated)}</p></div>
             <div className="p-3 rounded-lg bg-success/5"><p className="text-[10px] text-muted-foreground uppercase">Repaid</p><p className="text-base font-bold text-success mt-0.5">{fmt(totals.totalRepaid)}</p></div>
