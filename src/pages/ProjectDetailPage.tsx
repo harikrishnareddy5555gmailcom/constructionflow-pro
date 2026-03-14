@@ -44,11 +44,17 @@ export default function ProjectDetailPage() {
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [ledgerSummary, setLedgerSummary] = useState({ totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0, fundAllocated: 0, processingCharges: 0, bankCharges: 0, penaltyCharges: 0, equipmentRental: 0 });
   const [fundAllocDetails, setFundAllocDetails] = useState<any[]>([]);
   const [interestDetails, setInterestDetails] = useState<any[]>([]);
-  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [selectedRental, setSelectedRental] = useState<EquipmentRental | null>(null);
+  const [partners, setPartners] = useState<any[]>([]);
+
+  // Direct source data for finance
+  const [financeData, setFinanceData] = useState({
+    expenses: 0, contractPayments: 0, borrowingCharges: 0,
+    interest: 0, clientPayments: 0, retentionReleased: 0,
+    retentionHeld: 0, totalBilled: 0, equipmentRental: 0,
+  });
 
   // Work log form
   const [addLogOpen, setAddLogOpen] = useState(false);
@@ -67,88 +73,124 @@ export default function ProjectDetailPage() {
   const [rAdvance, setRAdvance] = useState("");
   const [rStart, setRStart] = useState("");
   const [rEnd, setREnd] = useState("");
+  const [rPaidBy, setRPaidBy] = useState("");
 
   // Add rental payment form
   const [rpAmount, setRpAmount] = useState("");
   const [rpDate, setRpDate] = useState(new Date().toISOString().split("T")[0]);
   const [rpNote, setRpNote] = useState("");
+  const [rpPaidBy, setRpPaidBy] = useState("");
   const [showRpForm, setShowRpForm] = useState(false);
 
   const fetchData = async () => {
     if (!id) return;
     setLoading(true);
-    const [{ data: proj }, { data: exp }, { data: pay }, { data: rentData }, { data: rpData }, { data: wl }, { data: wli }, { data: ledger }, { data: faData }, { data: intData }] = await Promise.all([
+    const [
+      { data: proj }, { data: exp }, { data: pay }, { data: rentData },
+      { data: rpData }, { data: wl }, { data: wli }, { data: faData },
+      { data: intData }, { data: contractPayData }, { data: workContracts },
+      { data: borrowings }, { data: billsData }, { data: ledger },
+      { data: partnerData },
+    ] = await Promise.all([
       supabase.from("projects").select("*").eq("id", id).single(),
       supabase.from("expenses").select("*").eq("project_id", id).order("date", { ascending: false }),
-      supabase.from("payments").select("*").eq("project_id", id).order("date", { ascending: false }),
+      supabase.from("payments").select("*").eq("project_id", id).eq("status", "Received").order("date", { ascending: false }),
       supabase.from("equipment_rentals").select("*").eq("project_id", id).order("start_date"),
       supabase.from("rental_payments").select("*"),
       supabase.from("work_logs").select("*").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("work_log_images").select("*"),
-      supabase.from("ledger_entries").select("transaction_type, debit_account, credit_account, amount, description, date, reference_module").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("fund_allocations").select("*, borrowings(lender, type, monthly_rate)").eq("project_id", id).order("date", { ascending: false }),
       supabase.from("interest_entries").select("*, borrowings(lender)").eq("project_id", id).order("period_end", { ascending: false }),
+      supabase.from("contract_payments").select("*"),
+      supabase.from("work_contracts").select("*").eq("project_id", id),
+      supabase.from("borrowings").select("*").eq("project_id", id),
+      supabase.from("bills").select("*").eq("project_id", id),
+      supabase.from("ledger_entries").select("transaction_type, amount").eq("project_id", id),
+      supabase.from("partners").select("*"),
     ]);
     setProject(proj);
     setExpenses(exp || []);
     setPayments(pay || []);
     setFundAllocDetails(faData || []);
     setInterestDetails(intData || []);
-    setLedgerEntries(ledger || []);
+    setPartners(partnerData || []);
 
+    // Rental data
+    const rentalIds = (rentData || []).map(r => r.id);
     const rpByRental = (rpData || []).reduce<Record<string, Tables<"rental_payments">[]>>((acc, rp) => {
-      (acc[rp.rental_id] = acc[rp.rental_id] || []).push(rp);
+      if (rentalIds.includes(rp.rental_id)) {
+        (acc[rp.rental_id] = acc[rp.rental_id] || []).push(rp);
+      }
       return acc;
     }, {});
-    setRentals((rentData || []).map(r => ({
+    const enrichedRentals = (rentData || []).map(r => ({
       ...r,
       payments: rpByRental[r.id] || [],
       totalPaid: (rpByRental[r.id] || []).reduce((s, p) => s + p.amount, 0),
-    })));
+    }));
+    setRentals(enrichedRentals);
 
+    // Work logs
     const imgByLog = (wli || []).reduce<Record<string, Tables<"work_log_images">[]>>((acc, img) => {
       (acc[img.work_log_id] = acc[img.work_log_id] || []).push(img);
       return acc;
     }, {});
     setWorkLogs((wl || []).map(l => ({ ...l, images: imgByLog[l.id] || [] })));
 
-    const ls = { totalBilled: 0, expenses: 0, vendorPayments: 0, borrowingCharges: 0, interest: 0, clientPayments: 0, retentionReleased: 0, retentionHeld: 0, fundAllocated: 0, processingCharges: 0, bankCharges: 0, penaltyCharges: 0, equipmentRental: 0 };
+    // ── Compute finance from DIRECT SOURCE TABLES ──
+    const directExpenses = (exp || []).reduce((s, e) => s + (e.amount || 0), 0);
+
+    // Rental: advance + payments for THIS project's rentals
+    const directRentalAdvance = (rentData || []).reduce((s, r) => s + (r.advance_paid || 0), 0);
+    const directRentalPayments = Object.values(rpByRental).flat().reduce((s, rp) => s + rp.amount, 0);
+    const directRentalTotal = directRentalAdvance + directRentalPayments;
+
+    // Contract payments for THIS project's contracts
+    const contractIds = (workContracts || []).map(wc => wc.id);
+    const directContractPayments = (contractPayData || []).filter(cp => contractIds.includes(cp.contract_id)).reduce((s, cp) => s + (cp.amount || 0), 0);
+
+    // Borrowing charges for THIS project's borrowings
+    const directBorrowingCharges = (borrowings || []).reduce((s, b) => s + (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0), 0);
+
+    // Interest for this project
+    const directInterest = (intData || []).reduce((s, ie) => s + (ie.amount || 0), 0);
+
+    // Client payments
+    const directClientPayments = (pay || []).reduce((s, p) => s + (p.amount || 0), 0);
+
+    // Bills
+    const directBilled = (billsData || []).reduce((s, b) => s + (b.amount || 0), 0);
+    const directRetentionHeld = (billsData || []).reduce((s, b) => s + (b.retention_amount || 0), 0);
+
+    // Retention released from ledger
+    let retentionReleased = 0;
     (ledger || []).forEach(e => {
-      const amt = e.amount || 0;
-      switch (e.transaction_type) {
-        case "Client Bill": ls.totalBilled += amt; break;
-        case "Retention Deduction": ls.totalBilled += amt; ls.retentionHeld += amt; break;
-        case "Expense":
-          ls.expenses += amt;
-          if (e.debit_account === "Processing Charge Expense") ls.processingCharges += amt;
-          else if (e.debit_account === "Bank Charges Expense") ls.bankCharges += amt;
-          else if (e.debit_account === "Penalty Expense") ls.penaltyCharges += amt;
-          break;
-        case "Vendor Payment": ls.vendorPayments += amt; break;
-        case "Borrowing": case "Credit Card Withdrawal":
-          if (e.debit_account !== "Cash Account") ls.borrowingCharges += amt; break;
-        case "Borrowing Interest": ls.interest += amt; break;
-        case "Client Payment": ls.clientPayments += amt; break;
-        case "Retention Release": ls.retentionReleased += amt; break;
-        case "Fund Allocation": ls.fundAllocated += amt; break;
-        case "Equipment Rental": ls.equipmentRental += amt; break;
-      }
+      if (e.transaction_type === "Retention Release") retentionReleased += (e.amount || 0);
     });
-    setLedgerSummary(ls);
+
+    setFinanceData({
+      expenses: directExpenses,
+      contractPayments: directContractPayments,
+      borrowingCharges: directBorrowingCharges,
+      interest: directInterest,
+      clientPayments: directClientPayments,
+      retentionReleased,
+      retentionHeld: directRetentionHeld,
+      totalBilled: directBilled,
+      equipmentRental: directRentalTotal,
+    });
+
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, [id]);
 
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const totalRentalAdvance = rentals.reduce((s, r) => s + (r.advance_paid || 0), 0);
   const totalRentalPaid = rentals.reduce((s, r) => s + r.totalPaid, 0);
   const totalRentalCost = totalRentalPaid + totalRentalAdvance;
-  // Use ledger rental if available, otherwise use direct rental data (for existing records without ledger entries)
-  const rentalInLedger = ledgerSummary.equipmentRental;
-  const effectiveRentalCost = rentalInLedger > 0 ? rentalInLedger : totalRentalCost;
-  const totalInvested = ledgerSummary.expenses + ledgerSummary.vendorPayments + ledgerSummary.borrowingCharges + ledgerSummary.interest + effectiveRentalCost;
-  const totalReceived = ledgerSummary.clientPayments + ledgerSummary.retentionReleased;
+
+  const totalInvested = financeData.expenses + financeData.equipmentRental + financeData.contractPayments + financeData.borrowingCharges + financeData.interest;
+  const totalReceived = financeData.clientPayments + financeData.retentionReleased;
   const projectProfit = totalReceived - totalInvested;
 
   // Work log handlers
@@ -216,9 +258,9 @@ export default function ProjectDetailPage() {
       advance_paid: Number(rAdvance) || 0,
       start_date: rStart || null,
       end_date: rEnd || null,
+      paid_by_partner_id: rPaidBy || null,
     }).select().single();
     if (error || !data) { toast.error("Failed to add rental"); return; }
-    // Post ledger entry for advance payment
     if (Number(rAdvance) > 0) {
       await postLedger(rentalAdvanceLedger({
         id: data.id, date: rStart || new Date().toISOString().split("T")[0],
@@ -227,7 +269,7 @@ export default function ProjectDetailPage() {
     }
     toast.success("Equipment rental added");
     setAddRentalOpen(false);
-    setRName(""); setRVendor(""); setRRate(""); setRAdvance(""); setRStart(""); setREnd("");
+    setRName(""); setRVendor(""); setRRate(""); setRAdvance(""); setRStart(""); setREnd(""); setRPaidBy("");
     fetchData();
   };
 
@@ -240,16 +282,16 @@ export default function ProjectDetailPage() {
       amount: Number(rpAmount),
       date: rpDate,
       note: rpNote || null,
+      paid_by_partner_id: rpPaidBy || null,
     }).select().single();
     if (error || !data) { toast.error("Failed to add payment"); return; }
-    // Post ledger entry for rental payment
     await postLedger(rentalPaymentLedger({
       id: data.id, date: rpDate, project_id: selectedRental.project_id,
       amount: Number(rpAmount), equipment_name: selectedRental.equipment_name,
       note: rpNote || null,
     }));
     toast.success("Payment recorded");
-    setRpAmount(""); setRpNote(""); setShowRpForm(false);
+    setRpAmount(""); setRpNote(""); setRpPaidBy(""); setShowRpForm(false);
     await fetchData();
   };
 
@@ -263,21 +305,19 @@ export default function ProjectDetailPage() {
     doc.text(`Client: ${project.client || "—"} | Location: ${project.location || "—"}`, 14, 28);
     doc.text(`Generated: ${new Date().toLocaleDateString("en-IN")}`, 14, 34);
 
-    const directExp = ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges;
-    const borrowingChargesTotal = ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges;
-
     (doc as any).autoTable({
       startY: 42,
       head: [["Category", "Amount"]],
       body: [
-        ["Direct Expenses", fmtVal(directExp)],
-        ["Vendor Payments", fmtVal(ledgerSummary.vendorPayments)],
-        ["Borrowing Charges", fmtVal(borrowingChargesTotal)],
-        ["Interest", fmtVal(ledgerSummary.interest)],
+        ["Direct Expenses", fmtVal(financeData.expenses)],
+        ["Equipment Rentals", fmtVal(financeData.equipmentRental)],
+        ["Contract Payments", fmtVal(financeData.contractPayments)],
+        ["Borrowing Charges", fmtVal(financeData.borrowingCharges)],
+        ["Interest", fmtVal(financeData.interest)],
         ["Total Invested", fmtVal(totalInvested)],
         ["", ""],
-        ["Client Payments Received", fmtVal(ledgerSummary.clientPayments)],
-        ["Retention Released", fmtVal(ledgerSummary.retentionReleased)],
+        ["Client Payments Received", fmtVal(financeData.clientPayments)],
+        ["Retention Released", fmtVal(financeData.retentionReleased)],
         ["Total Received", fmtVal(totalReceived)],
         ["", ""],
         [projectProfit >= 0 ? "Net Profit" : "Net Loss", fmtVal(Math.abs(projectProfit))],
@@ -305,18 +345,17 @@ export default function ProjectDetailPage() {
 
   const exportToCSV = () => {
     if (!project) return;
-    const directExp = ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges;
-    const borrowingChargesTotal = ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges;
     const rows = [
       ["Category", "Amount"],
-      ["Direct Expenses", directExp],
-      ["Vendor Payments", ledgerSummary.vendorPayments],
-      ["Borrowing Charges", borrowingChargesTotal],
-      ["Interest", ledgerSummary.interest],
+      ["Direct Expenses", financeData.expenses],
+      ["Equipment Rentals", financeData.equipmentRental],
+      ["Contract Payments", financeData.contractPayments],
+      ["Borrowing Charges", financeData.borrowingCharges],
+      ["Interest", financeData.interest],
       ["Total Invested", totalInvested],
       [""],
-      ["Client Payments Received", ledgerSummary.clientPayments],
-      ["Retention Released", ledgerSummary.retentionReleased],
+      ["Client Payments Received", financeData.clientPayments],
+      ["Retention Released", financeData.retentionReleased],
       ["Total Received", totalReceived],
       [""],
       [projectProfit >= 0 ? "Net Profit" : "Net Loss", Math.abs(projectProfit)],
@@ -350,7 +389,6 @@ export default function ProjectDetailPage() {
   if (loading) return <div className="p-6 text-center text-muted-foreground">Loading...</div>;
   if (!project) return <div className="p-6 text-center text-muted-foreground">Project not found</div>;
 
-  // Determine what tabs to show based on role
   const canApprove = role === "admin" || role === "manager";
   const showFinancials = canAdmin;
 
@@ -402,13 +440,13 @@ export default function ProjectDetailPage() {
         </div>
       </div>
 
-      {/* Financial Summary – Admin only */}
+      {/* Financial Summary */}
       {showFinancials && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <StatCard title="Total Invested" value={fmt(totalInvested)} icon={Receipt} variant="warning" subtitle={`Exp: ${fmt(ledgerSummary.expenses)} + Rental: ${fmt(effectiveRentalCost)} + Vendor: ${fmt(ledgerSummary.vendorPayments)}`} />
-          <StatCard title="Total Received" value={fmt(totalReceived)} icon={CreditCard} variant="success" subtitle={`Payments: ${fmt(ledgerSummary.clientPayments)}`} />
-          <StatCard title="Total Billed" value={fmt(ledgerSummary.totalBilled)} icon={Landmark} variant="accent" subtitle={`Retention held: ${fmt(ledgerSummary.retentionHeld - ledgerSummary.retentionReleased)}`} />
-          <StatCard title="Equipment Rentals" value={fmt(totalRentalPaid + totalRentalAdvance)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
+          <StatCard title="Total Invested" value={fmt(totalInvested)} icon={Receipt} variant="warning" subtitle={`Exp: ${fmt(financeData.expenses)} + Rental: ${fmt(financeData.equipmentRental)} + Contract: ${fmt(financeData.contractPayments)} + Charges: ${fmt(financeData.borrowingCharges)}`} />
+          <StatCard title="Total Received" value={fmt(totalReceived)} icon={CreditCard} variant="success" subtitle={`Payments: ${fmt(financeData.clientPayments)}`} />
+          <StatCard title="Total Billed" value={fmt(financeData.totalBilled)} icon={Landmark} variant="accent" subtitle={`Retention held: ${fmt(financeData.retentionHeld - financeData.retentionReleased)}`} />
+          <StatCard title="Equipment Rentals" value={fmt(totalRentalCost)} icon={Truck} variant="default" subtitle={`Advance: ${fmt(totalRentalAdvance)}`} />
           <StatCard title={projectProfit >= 0 ? "Profit" : "Loss"} value={fmt(Math.abs(projectProfit))} icon={TrendingUp} variant={projectProfit >= 0 ? "success" : "warning"} />
         </div>
       )}
@@ -426,7 +464,7 @@ export default function ProjectDetailPage() {
           {showFinancials && <TabsTrigger value="equipment">Equipment Rentals</TabsTrigger>}
         </TabsList>
 
-        {/* Work Logs Tab – visible to all roles */}
+        {/* Work Logs Tab */}
         <TabsContent value="worklogs" className="mt-4 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="text-sm font-semibold">Work Progress</h3>
@@ -473,11 +511,9 @@ export default function ProjectDetailPage() {
                         )}
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
-                        {/* All roles can upload images */}
                         <Button variant="ghost" size="icon" className="h-8 w-8" title="Upload images" disabled={uploading} onClick={() => triggerUpload(log.id)}>
                           <Upload className="w-4 h-4" />
                         </Button>
-                        {/* Admin + Manager can approve */}
                         {canApprove && log.status === "Pending" && (
                           <>
                             <Button variant="ghost" size="icon" className="h-8 w-8 text-success hover:text-success hover:bg-success/10" title="Approve" onClick={() => handleStatusChange(log.id, "Approved")}>
@@ -518,7 +554,6 @@ export default function ProjectDetailPage() {
         {/* ─── Financials Tab ─── */}
         {showFinancials && (
           <TabsContent value="financials" className="mt-4 space-y-6">
-            {/* Export buttons */}
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={exportToPDF}>
                 <Download className="w-4 h-4 mr-1" /> PDF
@@ -542,7 +577,7 @@ export default function ProjectDetailPage() {
                     </div>
                   </div>
                   <div className="flex gap-6 text-sm">
-                    <div className="text-center"><p className="text-xs text-muted-foreground">Total Billed</p><p className="text-lg font-bold">{fmt(ledgerSummary.totalBilled)}</p></div>
+                    <div className="text-center"><p className="text-xs text-muted-foreground">Total Billed</p><p className="text-lg font-bold">{fmt(financeData.totalBilled)}</p></div>
                     <div className="text-center"><p className="text-xs text-muted-foreground">Contract Value</p><p className="text-lg font-bold">{fmt(project?.contract_value || 0)}</p></div>
                   </div>
                 </div>
@@ -572,21 +607,6 @@ export default function ProjectDetailPage() {
               </CardContent>
             </Card>
 
-            {/* Proportional Charges */}
-            {(ledgerSummary.processingCharges > 0 || ledgerSummary.bankCharges > 0 || ledgerSummary.penaltyCharges > 0) && (
-              <Card className="border-warning/20">
-                <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2 text-warning"><Receipt className="w-4 h-4" /> Proportional Borrowing Charges</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-3 gap-3">
-                    {ledgerSummary.processingCharges > 0 && <div className="p-3 rounded-lg bg-warning/5 text-center"><p className="text-xs text-muted-foreground">Processing Fee</p><p className="text-lg font-bold text-warning">{fmt(ledgerSummary.processingCharges)}</p></div>}
-                    {ledgerSummary.bankCharges > 0 && <div className="p-3 rounded-lg bg-warning/5 text-center"><p className="text-xs text-muted-foreground">Bank Charges</p><p className="text-lg font-bold text-warning">{fmt(ledgerSummary.bankCharges)}</p></div>}
-                    {ledgerSummary.penaltyCharges > 0 && <div className="p-3 rounded-lg bg-warning/5 text-center"><p className="text-xs text-muted-foreground">Penalty</p><p className="text-lg font-bold text-warning">{fmt(ledgerSummary.penaltyCharges)}</p></div>}
-                  </div>
-                  <div className="flex justify-end font-bold text-sm px-3 mt-3 text-warning">Total: {fmt(ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges)}</div>
-                </CardContent>
-              </Card>
-            )}
-
             {/* Interest */}
             <Card>
               <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><CreditCard className="w-4 h-4" /> Interest Charged</CardTitle></CardHeader>
@@ -604,7 +624,7 @@ export default function ProjectDetailPage() {
                         <span className="font-bold text-sm text-destructive">{fmt(ie.amount)}</span>
                       </div>
                     ))}
-                    <div className="flex justify-end font-bold text-sm px-3 text-destructive">Total: {fmt(ledgerSummary.interest)}</div>
+                    <div className="flex justify-end font-bold text-sm px-3 text-destructive">Total: {fmt(financeData.interest)}</div>
                   </>
                 )}
               </CardContent>
@@ -615,21 +635,21 @@ export default function ProjectDetailPage() {
               <CardHeader className="pb-3"><CardTitle className="text-base">Complete Cost Breakdown</CardTitle></CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Direct Expenses</span><span className="font-bold text-destructive">{fmt(ledgerSummary.expenses - ledgerSummary.processingCharges - ledgerSummary.bankCharges - ledgerSummary.penaltyCharges)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Equipment Rentals</span><span className="font-bold text-destructive">{fmt(effectiveRentalCost)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Vendor/Contract Payments</span><span className="font-bold text-destructive">{fmt(ledgerSummary.vendorPayments)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Borrowing Charges</span><span className="font-bold text-warning">{fmt(ledgerSummary.processingCharges + ledgerSummary.bankCharges + ledgerSummary.penaltyCharges)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Interest</span><span className="font-bold text-warning">{fmt(ledgerSummary.interest)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Direct Expenses</span><span className="font-bold text-destructive">{fmt(financeData.expenses)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Equipment Rentals</span><span className="font-bold text-destructive">{fmt(financeData.equipmentRental)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/5"><span className="text-sm font-medium">Contract Payments</span><span className="font-bold text-destructive">{fmt(financeData.contractPayments)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Borrowing Charges</span><span className="font-bold text-warning">{fmt(financeData.borrowingCharges)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-warning/5"><span className="text-sm font-medium">Interest</span><span className="font-bold text-warning">{fmt(financeData.interest)}</span></div>
                   <Separator />
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-destructive/10 font-bold"><span className="text-sm">Total Invested</span><span className="text-destructive">{fmt(totalInvested)}</span></div>
                   <div className="mt-4" />
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5"><span className="text-sm font-medium">Client Payments Received</span><span className="font-bold text-success">{fmt(ledgerSummary.clientPayments)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5"><span className="text-sm font-medium">Retention Released</span><span className="font-bold text-success">{fmt(ledgerSummary.retentionReleased)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5"><span className="text-sm font-medium">Client Payments Received</span><span className="font-bold text-success">{fmt(financeData.clientPayments)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/5"><span className="text-sm font-medium">Retention Released</span><span className="font-bold text-success">{fmt(financeData.retentionReleased)}</span></div>
                   <Separator />
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-success/10 font-bold"><span className="text-sm">Total Received</span><span className="text-success">{fmt(totalReceived)}</span></div>
                   <div className="mt-4" />
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50"><span className="text-sm font-medium">Retention Still Held</span><span className="font-bold">{fmt(ledgerSummary.retentionHeld - ledgerSummary.retentionReleased)}</span></div>
-                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50"><span className="text-sm font-medium">Receivable from Client</span><span className="font-bold">{fmt(ledgerSummary.totalBilled - ledgerSummary.clientPayments - ledgerSummary.retentionHeld)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50"><span className="text-sm font-medium">Retention Still Held</span><span className="font-bold">{fmt(financeData.retentionHeld - financeData.retentionReleased)}</span></div>
+                  <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-muted/50"><span className="text-sm font-medium">Receivable from Client</span><span className="font-bold">{fmt(financeData.totalBilled - financeData.clientPayments - financeData.retentionHeld)}</span></div>
                   <Separator />
                   <div className={`flex justify-between items-center py-3 px-4 rounded-lg font-bold text-lg ${projectProfit >= 0 ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
                     <span>{projectProfit >= 0 ? "Net Profit" : "Net Loss"}</span>
@@ -677,7 +697,7 @@ export default function ProjectDetailPage() {
           </TabsContent>
         )}
 
-        {/* Equipment Rentals Tab – Admin only */}
+        {/* Equipment Rentals Tab */}
         {showFinancials && (
           <TabsContent value="equipment" className="mt-4 space-y-4">
             <div className="flex justify-between items-center">
@@ -691,6 +711,17 @@ export default function ProjectDetailPage() {
                   <div className="space-y-3 py-4">
                     <div className="space-y-1.5"><Label>Equipment Name</Label><Input placeholder="e.g. JCB Excavator" value={rName} onChange={e => setRName(e.target.value)} /></div>
                     <div className="space-y-1.5"><Label>Vendor</Label><Input placeholder="e.g. Kumar Rentals" value={rVendor} onChange={e => setRVendor(e.target.value)} /></div>
+                    <div className="space-y-1.5">
+                      <Label>Paid By Partner</Label>
+                      <Select value={rPaidBy} onValueChange={setRPaidBy}>
+                        <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
+                        <SelectContent>
+                          {partners.map(p => (
+                            <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
                         <Label>Rental Type</Label>
@@ -851,6 +882,17 @@ export default function ProjectDetailPage() {
                         <Label className="text-xs">Date</Label>
                         <Input type="date" value={rpDate} onChange={e => setRpDate(e.target.value)} />
                       </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Paid By Partner</Label>
+                      <Select value={rpPaidBy} onValueChange={setRpPaidBy}>
+                        <SelectTrigger><SelectValue placeholder="Select partner" /></SelectTrigger>
+                        <SelectContent>
+                          {partners.map(p => (
+                            <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs">Note</Label>

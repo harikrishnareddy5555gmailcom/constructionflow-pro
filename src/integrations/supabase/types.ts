@@ -402,6 +402,7 @@ export type Database = {
           end_date: string | null
           equipment_name: string
           id: string
+          paid_by_partner_id: string | null
           project_id: string | null
           rate_amount: number | null
           rental_type: string | null
@@ -416,6 +417,7 @@ export type Database = {
           end_date?: string | null
           equipment_name: string
           id?: string
+          paid_by_partner_id?: string | null
           project_id?: string | null
           rate_amount?: number | null
           rental_type?: string | null
@@ -430,6 +432,7 @@ export type Database = {
           end_date?: string | null
           equipment_name?: string
           id?: string
+          paid_by_partner_id?: string | null
           project_id?: string | null
           rate_amount?: number | null
           rental_type?: string | null
@@ -439,6 +442,13 @@ export type Database = {
           vendor?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "equipment_rentals_paid_by_partner_id_fkey"
+            columns: ["paid_by_partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "equipment_rentals_project_id_fkey"
             columns: ["project_id"]
@@ -937,6 +947,7 @@ export type Database = {
           date: string
           id: string
           note: string | null
+          paid_by_partner_id: string | null
           rental_id: string
         }
         Insert: {
@@ -945,6 +956,7 @@ export type Database = {
           date: string
           id?: string
           note?: string | null
+          paid_by_partner_id?: string | null
           rental_id: string
         }
         Update: {
@@ -953,9 +965,17 @@ export type Database = {
           date?: string
           id?: string
           note?: string | null
+          paid_by_partner_id?: string | null
           rental_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "rental_payments_paid_by_partner_id_fkey"
+            columns: ["paid_by_partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "rental_payments_rental_id_fkey"
             columns: ["rental_id"]
