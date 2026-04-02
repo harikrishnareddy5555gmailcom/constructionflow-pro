@@ -130,7 +130,7 @@ export default function BorrowingsPage() {
   const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBorrowing, setSelectedBorrowing] = useState<BorrowingWithDetails | null>(null);
-  const [spendTotals, setSpendTotals] = useState({ expenses: 0, rentals: 0, contractPay: 0, clientPay: 0 });
+  const [spendTotals, setSpendTotals] = useState({ expenses: 0, rentals: 0, contractPay: 0, clientPay: 0, repaid: 0 });
   const [repayAmount, setRepayAmount] = useState("");
   const [repayDate, setRepayDate] = useState(TODAY);
   const [repayNote, setRepayNote] = useState("");
@@ -198,11 +198,13 @@ export default function BorrowingsPage() {
     const totalRentalPay = (rentalPayData || []).reduce((s, r) => s + (r.amount || 0), 0);
     const totalContractPay = (contractPayData || []).reduce((s, c) => s + (c.amount || 0), 0);
     const totalClientPay = (payData || []).reduce((s, p) => s + (p.amount || 0), 0);
+    const totalRepaid = (rRows || []).reduce((s, r) => s + (r.amount || 0), 0);
     setSpendTotals({
       expenses: totalExpenses,
       rentals: totalRentalAdv + totalRentalPay,
       contractPay: totalContractPay,
       clientPay: totalClientPay,
+      repaid: totalRepaid,
     });
 
     const repByB = (rRows || []).reduce<Record<string, RepaymentRow[]>>((acc, r) => {
@@ -513,7 +515,7 @@ export default function BorrowingsPage() {
 
       {/* ─── Cash In Hand Hero ─── */}
       {(() => {
-        const actualCashInHand = totals.netReceived + spendTotals.clientPay - spendTotals.expenses - spendTotals.rentals - spendTotals.contractPay;
+        const actualCashInHand = totals.netReceived + spendTotals.clientPay - spendTotals.expenses - spendTotals.rentals - spendTotals.contractPay - spendTotals.repaid;
         return (
           <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
             <CardContent className="p-5">
@@ -526,7 +528,7 @@ export default function BorrowingsPage() {
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Actual Cash In Hand</p>
                     <p className={cn("text-3xl font-bold tracking-tight mt-0.5", actualCashInHand < 0 ? "text-destructive" : "")}>{fmt(actualCashInHand)}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)}
+                      Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)} − Repaid {fmt(spendTotals.repaid)}
                     </p>
                   </div>
                 </div>
