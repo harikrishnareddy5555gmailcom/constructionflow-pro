@@ -130,7 +130,7 @@ export default function BorrowingsPage() {
   const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBorrowing, setSelectedBorrowing] = useState<BorrowingWithDetails | null>(null);
-  const [spendTotals, setSpendTotals] = useState({ expenses: 0, rentals: 0, contractPay: 0, clientPay: 0 });
+  const [spendTotals, setSpendTotals] = useState({ expenses: 0, rentals: 0, contractPay: 0, clientPay: 0, repaid: 0 });
   const [repayAmount, setRepayAmount] = useState("");
   const [repayDate, setRepayDate] = useState(TODAY);
   const [repayNote, setRepayNote] = useState("");
