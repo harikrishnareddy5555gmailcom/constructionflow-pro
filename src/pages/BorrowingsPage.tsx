@@ -530,7 +530,6 @@ export default function BorrowingsPage() {
                     <p className="text-xs text-muted-foreground mt-1">
                       Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)} − Repaid {fmt(spendTotals.repaid)}
                     </p>
-                    </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
