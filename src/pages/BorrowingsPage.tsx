@@ -515,7 +515,7 @@ export default function BorrowingsPage() {
 
       {/* ─── Cash In Hand Hero ─── */}
       {(() => {
-        const actualCashInHand = totals.netReceived + spendTotals.clientPay - spendTotals.expenses - spendTotals.rentals - spendTotals.contractPay;
+        const actualCashInHand = totals.netReceived + spendTotals.clientPay - spendTotals.expenses - spendTotals.rentals - spendTotals.contractPay - spendTotals.repaid;
         return (
           <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
             <CardContent className="p-5">
@@ -528,7 +528,8 @@ export default function BorrowingsPage() {
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Actual Cash In Hand</p>
                     <p className={cn("text-3xl font-bold tracking-tight mt-0.5", actualCashInHand < 0 ? "text-destructive" : "")}>{fmt(actualCashInHand)}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)}
+                      Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)} − Repaid {fmt(spendTotals.repaid)}
+                    </p>
                     </p>
                   </div>
                 </div>
