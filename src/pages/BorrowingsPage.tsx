@@ -512,32 +512,37 @@ export default function BorrowingsPage() {
       </PageHeader>
 
       {/* ─── Cash In Hand Hero ─── */}
-      <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
-        <CardContent className="p-5">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-primary/15 shrink-0">
-                <Wallet className="w-7 h-7 text-primary" />
+      {(() => {
+        const actualCashInHand = totals.netReceived + spendTotals.clientPay - spendTotals.expenses - spendTotals.rentals - spendTotals.contractPay;
+        return (
+          <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
+            <CardContent className="p-5">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="p-3 rounded-xl bg-primary/15 shrink-0">
+                    <Wallet className="w-7 h-7 text-primary" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Actual Cash In Hand</p>
+                    <p className={cn("text-3xl font-bold tracking-tight mt-0.5", actualCashInHand < 0 ? "text-destructive" : "")}>{fmt(actualCashInHand)}</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs py-1.5 px-3 font-medium">
+                    <Send className="w-3 h-3 mr-1.5" /> Allocated: {fmt(totals.allocated)}
+                  </Badge>
+                  <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20 text-xs py-1.5 px-3 font-medium">
+                    <AlertTriangle className="w-3 h-3 mr-1.5" /> Outstanding: {fmt(totals.outstanding)}
+                  </Badge>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Cash In Hand (from Borrowings)</p>
-                <p className="text-3xl font-bold tracking-tight mt-0.5">{fmt(totals.unallocated)}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Net received {fmt(totals.netReceived)} − Allocated {fmt(totals.allocated)}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs py-1.5 px-3 font-medium">
-                <Send className="w-3 h-3 mr-1.5" /> Allocated: {fmt(totals.allocated)}
-              </Badge>
-              <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20 text-xs py-1.5 px-3 font-medium">
-                <AlertTriangle className="w-3 h-3 mr-1.5" /> Outstanding: {fmt(totals.outstanding)}
-              </Badge>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* ─── Summary Stats ─── */}
       <div className="overflow-x-auto pb-2">
