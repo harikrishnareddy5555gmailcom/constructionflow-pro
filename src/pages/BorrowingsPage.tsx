@@ -198,11 +198,13 @@ export default function BorrowingsPage() {
     const totalRentalPay = (rentalPayData || []).reduce((s, r) => s + (r.amount || 0), 0);
     const totalContractPay = (contractPayData || []).reduce((s, c) => s + (c.amount || 0), 0);
     const totalClientPay = (payData || []).reduce((s, p) => s + (p.amount || 0), 0);
+    const totalRepaid = (rRows || []).reduce((s, r) => s + (r.amount || 0), 0);
     setSpendTotals({
       expenses: totalExpenses,
       rentals: totalRentalAdv + totalRentalPay,
       contractPay: totalContractPay,
       clientPay: totalClientPay,
+      repaid: totalRepaid,
     });
 
     const repByB = (rRows || []).reduce<Record<string, RepaymentRow[]>>((acc, r) => {
