@@ -172,17 +172,38 @@ export default function BorrowingsPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }, { data: partnerRows }] = await Promise.all([
+    const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }, { data: partnerRows },
+      { data: expData }, { data: rentalData }, { data: rentalPayData }, { data: contractPayData }, { data: payData }, { data: workContracts }
+    ] = await Promise.all([
       supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
       supabase.from("repayments").select("*").order("date", { ascending: true }),
       supabase.from("fund_allocations").select("*").order("date"),
       supabase.from("interest_entries").select("*").order("period_end"),
       supabase.from("projects").select("id, name").order("name"),
       supabase.from("partners").select("id, name").order("name"),
+      supabase.from("expenses").select("amount"),
+      supabase.from("equipment_rentals").select("advance_paid"),
+      supabase.from("rental_payments").select("amount"),
+      supabase.from("contract_payments").select("amount"),
+      supabase.from("payments").select("amount").eq("status", "Received"),
+      supabase.from("work_contracts").select("id"),
     ]);
     setProjects(proj || []);
     setPartners(partnerRows || []);
     const projMap = Object.fromEntries((proj || []).map(p => [p.id, p.name]));
+
+    // Calculate spend totals for cash-in-hand
+    const totalExpenses = (expData || []).reduce((s, e) => s + (e.amount || 0), 0);
+    const totalRentalAdv = (rentalData || []).reduce((s, r) => s + (r.advance_paid || 0), 0);
+    const totalRentalPay = (rentalPayData || []).reduce((s, r) => s + (r.amount || 0), 0);
+    const totalContractPay = (contractPayData || []).reduce((s, c) => s + (c.amount || 0), 0);
+    const totalClientPay = (payData || []).reduce((s, p) => s + (p.amount || 0), 0);
+    setSpendTotals({
+      expenses: totalExpenses,
+      rentals: totalRentalAdv + totalRentalPay,
+      contractPay: totalContractPay,
+      clientPay: totalClientPay,
+    });
 
     const repByB = (rRows || []).reduce<Record<string, RepaymentRow[]>>((acc, r) => {
       (acc[r.borrowing_id] = acc[r.borrowing_id] || []).push(r); return acc;
