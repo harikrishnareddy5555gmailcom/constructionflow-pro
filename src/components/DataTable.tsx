@@ -59,7 +59,9 @@ export function StatusBadge({ status }: { status: string }) {
     "Not Started": "bg-muted text-muted-foreground",
     "On Hold": "bg-warning/10 text-warning border-warning/20",
     "Pending": "bg-warning/10 text-warning border-warning/20",
+    "Payment Pending": "bg-warning/10 text-warning border-warning/20",
     "Approved": "bg-success/10 text-success border-success/20",
+    "Received": "bg-success/10 text-success border-success/20",
     "Rejected": "bg-destructive/10 text-destructive border-destructive/20",
   };
 

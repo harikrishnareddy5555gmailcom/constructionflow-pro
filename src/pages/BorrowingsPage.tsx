@@ -22,6 +22,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { postLedger, borrowingLedger, repaymentLedger, fundAllocationLedger, interestLedger } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
 import { ReminderSection } from "@/components/ReminderSection";
+import { calculateCashInHand, normalizeSelectValue } from "@/lib/finance";
 
 type BorrowingRow = Tables<"borrowings">;
 type RepaymentRow = Tables<"repayments">;
@@ -130,7 +131,7 @@ export default function BorrowingsPage() {
   const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBorrowing, setSelectedBorrowing] = useState<BorrowingWithDetails | null>(null);
-  const [spendTotals, setSpendTotals] = useState({ expenses: 0, rentals: 0, contractPay: 0, clientPay: 0, repaid: 0 });
+  const [spendTotals, setSpendTotals] = useState({ expenses: 0, rentals: 0, contractPay: 0, clientPay: 0, retentionReleased: 0, repaid: 0 });
   const [repayAmount, setRepayAmount] = useState("");
   const [repayDate, setRepayDate] = useState(TODAY);
   const [repayNote, setRepayNote] = useState("");
@@ -173,7 +174,7 @@ export default function BorrowingsPage() {
   const fetchData = async () => {
     setLoading(true);
     const [{ data: bRows }, { data: rRows }, { data: aRows }, { data: iRows }, { data: proj }, { data: partnerRows },
-      { data: expData }, { data: rentalData }, { data: rentalPayData }, { data: contractPayData }, { data: payData }, { data: workContracts }
+      { data: expData }, { data: rentalData }, { data: rentalPayData }, { data: contractPayData }, { data: payData }, { data: ledgerData }, { data: workContracts }
     ] = await Promise.all([
       supabase.from("borrowings").select("*").order("borrow_date", { ascending: false }),
       supabase.from("repayments").select("*").order("date", { ascending: true }),
@@ -186,6 +187,7 @@ export default function BorrowingsPage() {
       supabase.from("rental_payments").select("amount"),
       supabase.from("contract_payments").select("amount"),
       supabase.from("payments").select("amount").eq("status", "Received"),
+      supabase.from("ledger_entries").select("transaction_type, amount"),
       supabase.from("work_contracts").select("id"),
     ]);
     setProjects(proj || []);
@@ -198,12 +200,14 @@ export default function BorrowingsPage() {
     const totalRentalPay = (rentalPayData || []).reduce((s, r) => s + (r.amount || 0), 0);
     const totalContractPay = (contractPayData || []).reduce((s, c) => s + (c.amount || 0), 0);
     const totalClientPay = (payData || []).reduce((s, p) => s + (p.amount || 0), 0);
+    const totalRetentionReleased = (ledgerData || []).reduce((s, entry) => s + (entry.transaction_type === "Retention Release" ? entry.amount || 0 : 0), 0);
     const totalRepaid = (rRows || []).reduce((s, r) => s + (r.amount || 0), 0);
     setSpendTotals({
       expenses: totalExpenses,
       rentals: totalRentalAdv + totalRentalPay,
       contractPay: totalContractPay,
       clientPay: totalClientPay,
+      retentionReleased: totalRetentionReleased,
       repaid: totalRepaid,
     });
 
@@ -255,7 +259,7 @@ export default function BorrowingsPage() {
       processing_fee: Number(newProcessing) || 0, bank_charges: Number(newBankCharges) || 0,
       penalty_charges: Number(newPenalty) || 0, monthly_rate: Number(newRate) || 0,
       borrow_date: newDate, notes: newNotes || null,
-      project_id: newProjectId || null,
+      project_id: normalizeSelectValue(newProjectId),
       borrowed_by: newBorrowedBy || null,
       added_by: profileName || null,
     } as any).select().single();
@@ -359,7 +363,7 @@ export default function BorrowingsPage() {
     const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
     const { data, error } = await supabase.from("interest_entries").insert({
       borrowing_id: selectedBorrowing.id,
-      project_id: intProjectId || null,
+      project_id: normalizeSelectValue(intProjectId),
       amount: Number(intAmount),
       period_start: intPeriodStart,
       period_end: intPeriodEnd,
@@ -393,6 +397,15 @@ export default function BorrowingsPage() {
     } else if (type === "repayment") {
       await supabase.from("ledger_entries").delete().eq("reference_id", id);
       ({ error } = await supabase.from("repayments").delete().eq("id", id));
+      if (!error && selectedBorrowing) {
+        const remainingRepaid = selectedBorrowing.repayments
+          .filter((repayment) => repayment.id !== id)
+          .reduce((sum, repayment) => sum + repayment.amount, 0);
+        await supabase
+          .from("borrowings")
+          .update({ status: remainingRepaid >= selectedBorrowing.borrowed_amount ? "Closed" : "Active" } as any)
+          .eq("id", selectedBorrowing.id);
+      }
     }
     if (error) { toast.error("Failed to delete"); } else { toast.success("Deleted successfully"); }
     setDeleteTarget(null);
@@ -515,7 +528,16 @@ export default function BorrowingsPage() {
 
       {/* ─── Cash In Hand Hero ─── */}
       {(() => {
-        const actualCashInHand = totals.netReceived + spendTotals.clientPay - spendTotals.expenses - spendTotals.rentals - spendTotals.contractPay - spendTotals.repaid;
+        const totalClientInflow = spendTotals.clientPay + spendTotals.retentionReleased;
+        const actualCashInHand = calculateCashInHand({
+          netBorrowed: totals.netReceived,
+          clientPayments: spendTotals.clientPay,
+          retentionReleased: spendTotals.retentionReleased,
+          expenses: spendTotals.expenses,
+          rentals: spendTotals.rentals,
+          contractPayments: spendTotals.contractPay,
+          repayments: spendTotals.repaid,
+        });
         return (
           <Card className="border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
             <CardContent className="p-5">
@@ -528,7 +550,7 @@ export default function BorrowingsPage() {
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Actual Cash In Hand</p>
                     <p className={cn("text-3xl font-bold tracking-tight mt-0.5", actualCashInHand < 0 ? "text-destructive" : "")}>{fmt(actualCashInHand)}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Net Borrowed {fmt(totals.netReceived)} + Client {fmt(spendTotals.clientPay)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)} − Repaid {fmt(spendTotals.repaid)}
+                      Net Borrowed {fmt(totals.netReceived)} + Client Inflow {fmt(totalClientInflow)} − Expenses {fmt(spendTotals.expenses)} − Rental {fmt(spendTotals.rentals)} − Contract {fmt(spendTotals.contractPay)} − Repaid {fmt(spendTotals.repaid)}
                     </p>
                   </div>
                 </div>

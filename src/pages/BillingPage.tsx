@@ -10,8 +10,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { postLedger, clientBillLedger, deleteLedgerByRef } from "@/lib/ledger";
+import { postLedger, clientBillLedger, clientPaymentLedger, deleteLedgerByRef } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
+import { getBillCollectionStatus, getBillPaymentKey } from "@/lib/finance";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
@@ -42,13 +43,23 @@ export default function BillingPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: b }, { data: proj }] = await Promise.all([
+    const [{ data: b }, { data: proj }, { data: pay }] = await Promise.all([
       supabase.from("bills").select("*").order("date", { ascending: false }),
       supabase.from("projects").select("id, name"),
+      supabase.from("payments").select("bill_number, project_id, status"),
     ]);
+    const paymentsByBill = (pay || []).reduce<Record<string, { status: string | null }[]>>((acc, payment) => {
+      const key = getBillPaymentKey(payment.bill_number, payment.project_id);
+      (acc[key] = acc[key] || []).push(payment);
+      return acc;
+    }, {});
     setProjects(proj || []);
     setBills((b || []).map(bill => ({
       ...bill,
+      collectionStatus: getBillCollectionStatus(
+        bill.status,
+        paymentsByBill[getBillPaymentKey(bill.bill_number, bill.project_id)] || []
+      ),
       projectName: (proj || []).find(p => p.id === bill.project_id)?.name || "—",
       amountDisplay: fmt(bill.amount),
       retentionDisplay: `${fmt(bill.retention_amount)} (${bill.retention_percent}%)`,
@@ -58,6 +69,11 @@ export default function BillingPage() {
   };
 
   useEffect(() => { fetchData(); }, []);
+
+  const applyBillPaymentFilters = (query: any, billNumber: string, projectId: string | null) => {
+    const scopedQuery = query.eq("bill_number", billNumber);
+    return projectId ? scopedQuery.eq("project_id", projectId) : scopedQuery.is("project_id", null);
+  };
 
   const computedRetention = () => {
     const amount = Number(bAmount) || 0;
@@ -86,6 +102,7 @@ export default function BillingPage() {
   const handleAdd = async () => {
     if (!bBillNo || !bAmount || Number(bAmount) <= 0) { toast.error("Enter bill number and amount"); return; }
     const amount = Number(bAmount);
+    const billShouldBeReceived = bStatus === "Received";
     const { retentionAmount, retPercent, payableAmount } = computedRetention();
 
     if (retentionAmount < 0 || retentionAmount > amount) {
@@ -100,7 +117,7 @@ export default function BillingPage() {
       retention_percent: retPercent,
       retention_amount: retentionAmount,
       payable_amount: payableAmount,
-      status: bStatus,
+      status: billShouldBeReceived ? "Received" : "Pending",
       notes: bNotes || null,
     }).select().single();
     if (error || !data) { toast.error("Failed to add bill"); return; }
@@ -115,10 +132,35 @@ export default function BillingPage() {
       bill_number: data.bill_number,
     }));
 
-    toast.success("Bill created");
+    if (billShouldBeReceived) {
+      const { data: paymentData, error: paymentError } = await supabase.from("payments").insert({
+        project_id: data.project_id || null,
+        bill_number: data.bill_number,
+        amount: data.payable_amount ?? data.amount,
+        date: data.date,
+        status: "Received",
+      } as any).select().single();
+
+      if (paymentError || !paymentData) {
+        toast.error("Bill saved, but payment entry could not be created");
+        fetchData();
+        return;
+      }
+
+      await postLedger(clientPaymentLedger({
+        id: paymentData.id,
+        date: paymentData.date || data.date,
+        project_id: paymentData.project_id,
+        amount: paymentData.amount,
+        bill_number: paymentData.bill_number,
+      }));
+    }
+
+    toast.success(billShouldBeReceived ? "Bill created and marked as received" : "Bill created");
     setAddOpen(false);
     setBBillNo(""); setBAmount(""); setBProjectId(""); setBRetentionManual(""); setBNotes("");
     setBRetentionMode("percent"); setBRetention("10");
+    setBStatus("Pending");
     fetchData();
   };
 
@@ -169,32 +211,49 @@ export default function BillingPage() {
     fetchData();
   };
 
-  const handleStatusToggle = async (billId: string, currentStatus: string) => {
-    const newStatus = currentStatus === "Paid" ? "Pending" : "Paid";
-    const { error } = await supabase.from("bills").update({ status: newStatus }).eq("id", billId);
-    if (error) { toast.error("Failed to update"); return; }
+  const handleStatusToggle = async (bill: any) => {
+    const { data: relatedPayments } = await applyBillPaymentFilters(
+      supabase.from("payments").select("id, status"),
+      bill.bill_number,
+      bill.project_id
+    );
+    const collectionStatus = getBillCollectionStatus(bill.status, relatedPayments || []);
 
-    if (newStatus === "Paid") {
-      const bill = bills.find(b => b.id === billId);
-      if (bill) {
-        const { data: existing } = await supabase.from("payments")
-          .select("id").eq("bill_number", bill.bill_number).limit(1);
-        if (!existing || existing.length === 0) {
-          await supabase.from("payments").insert({
-            project_id: bill.project_id || null,
-            bill_number: bill.bill_number,
-            amount: bill.payable_amount ?? bill.amount,
-            date: new Date().toISOString().split("T")[0],
-            status: "Pending",
-          });
-          toast.success(`Bill marked as Paid — payment entry created for admin approval`);
-        } else {
-          toast.success(`Bill marked as Paid`);
-        }
-      }
-    } else {
-      toast.success(`Bill marked as ${newStatus}`);
+    if (collectionStatus === "Received") {
+      toast.info("This bill is already received. Manage it from Payments.");
+      return;
     }
+
+    if (collectionStatus === "Payment Pending") {
+      const { error: deleteError } = await applyBillPaymentFilters(
+        supabase.from("payments").delete().eq("status", "Pending"),
+        bill.bill_number,
+        bill.project_id
+      );
+      if (deleteError) { toast.error("Failed to remove pending payment request"); return; }
+
+      const { error: billError } = await supabase.from("bills").update({ status: "Pending" }).eq("id", bill.id);
+      if (billError) { toast.error("Failed to update bill"); return; }
+
+      toast.success("Pending payment request removed");
+      fetchData();
+      return;
+    }
+
+    const { data: createdPayment, error: paymentError } = await supabase.from("payments").insert({
+      project_id: bill.project_id || null,
+      bill_number: bill.bill_number,
+      amount: bill.payable_amount ?? bill.amount,
+      date: new Date().toISOString().split("T")[0],
+      status: "Pending",
+    } as any).select("id").single();
+
+    if (paymentError || !createdPayment) { toast.error("Failed to create payment request"); return; }
+
+    const { error: billError } = await supabase.from("bills").update({ status: "Payment Pending" }).eq("id", bill.id);
+    if (billError) { toast.error("Failed to update bill"); return; }
+
+    toast.success("Payment request created for approval");
     fetchData();
   };
 
@@ -262,7 +321,7 @@ export default function BillingPage() {
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Pending">Pending</SelectItem>
-                    <SelectItem value="Paid">Paid</SelectItem>
+                    <SelectItem value="Received">Received Now</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -329,11 +388,11 @@ export default function BillingPage() {
             { key: "payableDisplay", label: "Payable" },
             { key: "status", label: "Status", render: (item: any) => (
               canEdit ? (
-                <button onClick={() => handleStatusToggle(item.id, item.status)}>
-                  <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
+                <button onClick={() => handleStatusToggle(item)}>
+                  <StatusBadge status={item.collectionStatus} />
                 </button>
               ) : (
-                <StatusBadge status={item.status === "Paid" ? "Approved" : "Pending"} />
+                <StatusBadge status={item.collectionStatus} />
               )
             )},
             { key: "actions", label: "", render: (item: any) => canEdit ? (

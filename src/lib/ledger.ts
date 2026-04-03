@@ -5,6 +5,7 @@ export type TransactionType =
   | "Borrowing"
   | "Borrowing Interest"
   | "Borrowing Repayment"
+  | "Money Transfer"
   | "Credit Card Withdrawal"
   | "Vendor Payment"
   | "Client Bill"

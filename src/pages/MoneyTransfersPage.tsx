@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { postLedger, deleteLedgerByRef } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
 import type { LedgerEntry } from "@/lib/ledger";
+import { normalizeSelectValue } from "@/lib/finance";
 
 const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const TODAY = new Date().toISOString().split("T")[0];
@@ -52,7 +53,7 @@ function transferLedger(t: { id: string; date: string; project_id?: string | nul
   return [{
     date: t.date,
     project_id: t.project_id,
-    transaction_type: "Expense" as const,
+    transaction_type: "Money Transfer" as const,
     reference_module: "money_transfers",
     reference_id: t.id,
     debit_account: `Cash – ${t.to_person}`,
@@ -118,17 +119,21 @@ export default function MoneyTransfersPage() {
       if (!map[name]) map[name] = { name, received: 0, sent: 0, balance: 0, personalSpend: 0, transactions: [] };
     };
     transfers.forEach(t => {
+      const isPersonalUse = t.purpose === "Personal Use" || t.transfer_type === "personal_use";
       ensure(t.from_person);
-      ensure(t.to_person);
       map[t.from_person].sent += t.amount;
       map[t.from_person].balance -= t.amount;
       map[t.from_person].transactions.push(t);
+
+      if (isPersonalUse) {
+        map[t.from_person].personalSpend += t.amount;
+        return;
+      }
+
+      ensure(t.to_person);
       map[t.to_person].received += t.amount;
       map[t.to_person].balance += t.amount;
       map[t.to_person].transactions.push(t);
-      if (t.purpose === "Personal Use") {
-        map[t.from_person].personalSpend += t.amount;
-      }
     });
     return Object.values(map).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
   }, [transfers]);
@@ -167,18 +172,20 @@ export default function MoneyTransfersPage() {
   ];
 
   const handleAdd = async () => {
-    if (!fromPerson.trim() || !toPerson.trim() || !amount || Number(amount) <= 0) {
+    const isPersonalUse = transferType === "personal_use" || purpose === "Personal Use";
+    if (!fromPerson.trim() || (!isPersonalUse && !toPerson.trim()) || !amount || Number(amount) <= 0) {
       toast.error("Fill sender, receiver and amount"); return;
     }
     const actualType = purpose === "Personal Use" ? "personal_use" : transferType;
+    const normalizedToPerson = isPersonalUse ? (toPerson.trim() || "Personal") : toPerson.trim();
     const { data, error } = await supabase.from("money_transfers").insert({
       from_person: fromPerson.trim(),
-      to_person: toPerson.trim(),
+      to_person: normalizedToPerson,
       amount: Number(amount),
       date,
       purpose,
       transfer_type: actualType,
-      project_id: projectId || null,
+      project_id: normalizeSelectValue(projectId),
       notes: notes || null,
       added_by: profileName || "Unknown",
     } as any).select().single();
@@ -319,6 +326,15 @@ export default function MoneyTransfersPage() {
           </Dialog>
         )}
       </PageHeader>
+
+      <Card className="border-primary/20 bg-primary/5">
+        <CardContent className="p-4 text-sm text-muted-foreground space-y-1.5">
+          <p className="font-medium text-foreground">Use money transfers only for cash movement, not project cost.</p>
+          <p>• <span className="text-foreground">Person → Person</span>: one partner hands cash to another.</p>
+          <p>• <span className="text-foreground">Personal Use</span>: cash leaves the project holder and is not counted as expense, rental, or contract cost.</p>
+          <p>• Project profit comes from expenses, rentals, contracts, charges, and client receipts — transfers only change who holds the cash.</p>
+        </CardContent>
+      </Card>
 
       <Tabs defaultValue="balances">
         <TabsList>
