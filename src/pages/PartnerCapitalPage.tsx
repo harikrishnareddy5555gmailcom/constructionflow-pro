@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
 import { createLedgerEntry, postLedger } from "@/lib/ledger";
+import { isBorrowingChargeDebitAccount } from "@/lib/finance";
 import jsPDF from "jspdf";
 import "jspdf-autotable";
 
@@ -108,7 +109,10 @@ export default function PartnerCapitalPage() {
         map[pid].cashIn += Number(e.amount || 0);
       }
       // Costs
-      if (["Expense", "Vendor Payment", "Borrowing Interest"].includes(e.transaction_type)) {
+      if (
+        ["Expense", "Vendor Payment", "Borrowing Interest", "Equipment Rental"].includes(e.transaction_type) ||
+        isBorrowingChargeDebitAccount(e.debit_account)
+      ) {
         map[pid].costs += Number(e.amount || 0);
         map[pid].cashOut += Number(e.amount || 0);
       }
@@ -205,11 +209,11 @@ export default function PartnerCapitalPage() {
       
       // Money in (capital contributions, client payments, fund allocations)
       const moneyIn = entries.filter((e: any) => 
-        ["Capital Contribution", "Client Payment", "Client Bill", "Fund Allocation", "Retention Release"].includes(e.transaction_type)
+        ["Capital Contribution", "Client Payment", "Fund Allocation", "Retention Release"].includes(e.transaction_type)
       );
       // Money out (expenses, withdrawals, returns, interest)
       const moneyOut = entries.filter((e: any) => 
-        ["Expense", "Capital Withdrawal", "Capital Return", "Borrowing Interest", "Vendor Payment", "Profit Distribution"].includes(e.transaction_type)
+        ["Expense", "Capital Withdrawal", "Capital Return", "Borrowing Interest", "Vendor Payment", "Profit Distribution", "Equipment Rental"].includes(e.transaction_type) || isBorrowingChargeDebitAccount(e.debit_account)
       );
 
       return {

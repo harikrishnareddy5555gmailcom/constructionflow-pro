@@ -43,14 +43,21 @@ export default function PaymentsPage() {
     ]);
     setProjects(proj || []);
     setPartners(part || []);
+    const partMap = Object.fromEntries((part || []).map(pr => [pr.id, pr.name]));
     setPayments((pay || []).map(p => ({
       ...p,
       projectName: (proj || []).find(pr => pr.id === p.project_id)?.name || "—",
+      receivedByName: p.received_by ? partMap[p.received_by] : null,
     })));
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, []);
+
+  const applyBillFilters = (query: any, billNumber: string, projectId: string | null) => {
+    const scopedQuery = query.eq("bill_number", billNumber);
+    return projectId ? scopedQuery.eq("project_id", projectId) : scopedQuery.is("project_id", null);
+  };
 
   const handleAdd = async () => {
     if (!pAmount || Number(pAmount) <= 0) { toast.error("Enter valid amount"); return; }
@@ -71,6 +78,15 @@ export default function PaymentsPage() {
         bill_number: data.bill_number,
       }));
     }
+
+    if (data.bill_number) {
+      await applyBillFilters(
+        supabase.from("bills").update({ status: pStatus === "Received" ? "Received" : "Payment Pending" }),
+        data.bill_number,
+        data.project_id
+      );
+    }
+
     toast.success("Payment recorded");
     setAddOpen(false);
     setPBill(""); setPAmount(""); setPProjectId(""); setPReceivedBy("");
@@ -103,6 +119,13 @@ export default function PaymentsPage() {
       project_id: editPayment.project_id, amount: actualAmount,
       bill_number: editPayment.bill_number,
     }));
+    if (editPayment.bill_number) {
+      await applyBillFilters(
+        supabase.from("bills").update({ status: "Received" }),
+        editPayment.bill_number,
+        editPayment.project_id
+      );
+    }
     toast.success(`Payment approved — ${fmt(actualAmount)} received`);
     setEditPayment(null);
     fetchData();
@@ -212,7 +235,7 @@ export default function PaymentsPage() {
                       {p.received_by && (
                         <span className="flex items-center gap-1">
                           <Wallet className="w-3 h-3 text-accent-foreground" />
-                          <span className="font-medium">Credited to {p.received_by}</span>
+                          <span className="font-medium">Credited to {p.receivedByName || p.received_by}</span>
                         </span>
                       )}
                       {p.added_by && (
