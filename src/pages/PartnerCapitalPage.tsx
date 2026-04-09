@@ -67,9 +67,21 @@ export default function PartnerCapitalPage() {
   const [distributeOpen, setDistributeOpen] = useState(false);
   const [distProjectId, setDistProjectId] = useState("");
 
+  // Additional data for full partner balance
+  const [borrowings, setBorrowings] = useState<any[]>([]);
+  const [repaymentsList, setRepaymentsList] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [rentalPaymentsList, setRentalPaymentsList] = useState<any[]>([]);
+  const [equipmentRentals, setEquipmentRentals] = useState<any[]>([]);
+  const [contractPayments, setContractPayments] = useState<any[]>([]);
+  const [moneyTransfers, setMoneyTransfers] = useState<any[]>([]);
+  const [clientPayments, setClientPayments] = useState<any[]>([]);
+
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: le }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: le },
+      { data: borr }, { data: repays }, { data: exp }, { data: rentPay }, { data: eqRent }, { data: conPay }, { data: transfers }, { data: cliPay }
+    ] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("capital_contributions" as any).select("*").order("date", { ascending: false }),
@@ -77,6 +89,14 @@ export default function PartnerCapitalPage() {
       supabase.from("capital_returns" as any).select("*").order("date", { ascending: false }),
       supabase.from("profit_shares").select("*"),
       supabase.from("ledger_entries").select("*").order("date", { ascending: true }),
+      supabase.from("borrowings").select("*"),
+      supabase.from("repayments").select("*, borrowings!inner(borrowed_by)"),
+      supabase.from("expenses").select("*"),
+      supabase.from("rental_payments").select("*"),
+      supabase.from("equipment_rentals").select("*"),
+      supabase.from("contract_payments").select("*"),
+      supabase.from("money_transfers").select("*"),
+      supabase.from("payments").select("*").eq("status", "Received"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
@@ -85,6 +105,14 @@ export default function PartnerCapitalPage() {
     setReturns(ret || []);
     setProfitShares(ps || []);
     setLedgerEntries(le || []);
+    setBorrowings(borr || []);
+    setRepaymentsList(repays || []);
+    setExpenses(exp || []);
+    setRentalPaymentsList(rentPay || []);
+    setEquipmentRentals(eqRent || []);
+    setContractPayments(conPay || []);
+    setMoneyTransfers(transfers || []);
+    setClientPayments(cliPay || []);
     setLoading(false);
   };
 
@@ -141,9 +169,10 @@ export default function PartnerCapitalPage() {
     return map;
   }, [ledgerEntries, partners]);
 
-  // Partner summaries
+  // Partner summaries — full financial picture
   const partnerSummaries = useMemo(() => {
     return partners.map(partner => {
+      // Capital contributions
       const totalInvested = contributions
         .filter((c: any) => c.partner_id === partner.id)
         .reduce((sum: number, c: any) => sum + Number(c.amount || 0), 0);
@@ -156,7 +185,53 @@ export default function PartnerCapitalPage() {
         .filter((r: any) => r.partner_id === partner.id)
         .reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0);
 
-      // Interest cost from contributions with interest rates
+      // Borrowings by this partner (net received = borrowed - charges)
+      const partnerBorrowings = borrowings.filter((b: any) => b.borrowed_by === partner.name);
+      const totalBorrowed = partnerBorrowings.reduce((s: number, b: any) => {
+        const charges = (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0);
+        return s + (b.borrowed_amount - charges);
+      }, 0);
+
+      // Repayments made by this partner (via borrowing's borrowed_by)
+      const partnerBorrowingIds = new Set(partnerBorrowings.map((b: any) => b.id));
+      const totalRepaid = repaymentsList
+        .filter((r: any) => partnerBorrowingIds.has(r.borrowing_id))
+        .reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
+
+      // Expenses paid by this partner
+      const totalExpensesPaid = expenses
+        .filter((e: any) => e.paid_by_partner_id === partner.id)
+        .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+
+      // Rental payments by this partner
+      const totalRentalPaid = rentalPaymentsList
+        .filter((r: any) => r.paid_by_partner_id === partner.id)
+        .reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
+
+      // Equipment rental advances by this partner
+      const totalRentalAdvance = equipmentRentals
+        .filter((r: any) => r.paid_by_partner_id === partner.id)
+        .reduce((s: number, r: any) => s + Number(r.advance_paid || 0), 0);
+
+      // Contract payments by this partner
+      const totalContractPaid = contractPayments
+        .filter((c: any) => c.paid_by_partner_id === partner.id)
+        .reduce((s: number, c: any) => s + Number(c.amount || 0), 0);
+
+      // Money transfers: received vs sent
+      const transfersReceived = moneyTransfers
+        .filter((t: any) => t.to_person === partner.name && t.transfer_type !== "personal_use" && t.purpose !== "Personal Use")
+        .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
+      const transfersSent = moneyTransfers
+        .filter((t: any) => t.from_person === partner.name)
+        .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
+
+      // Client payments received by this partner
+      const totalClientReceived = clientPayments
+        .filter((p: any) => p.received_by === partner.name || p.received_by === partner.id)
+        .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+
+      // Interest cost from capital contributions
       const partnerContribs = contributions.filter((c: any) => c.partner_id === partner.id && Number(c.interest_rate) > 0);
       let totalInterestCost = 0;
       partnerContribs.forEach((c: any) => {
@@ -176,7 +251,15 @@ export default function PartnerCapitalPage() {
         totalProfitEarned += distributedProfit[key] || 0;
       });
 
-      const currentBalance = totalInvested - totalWithdrawn - totalReturned;
+      // Total money in for this partner
+      const totalMoneyIn = totalInvested + totalBorrowed + transfersReceived + totalClientReceived;
+      // Total money out for this partner
+      const totalMoneyOut = totalWithdrawn + totalReturned + totalRepaid + totalExpensesPaid + totalRentalPaid + totalRentalAdvance + totalContractPaid + transfersSent;
+      // Net holding = what the partner currently holds in hand
+      const netHolding = totalMoneyIn - totalMoneyOut;
+
+      // Capital balance (traditional: invested - withdrawn - returned)
+      const capitalBalance = totalInvested - totalWithdrawn - totalReturned;
 
       return {
         id: partner.id,
@@ -186,17 +269,32 @@ export default function PartnerCapitalPage() {
         totalInvested,
         totalWithdrawn,
         totalReturned,
+        totalBorrowed,
+        totalRepaid,
+        totalExpensesPaid,
+        totalRentalPaid: totalRentalPaid + totalRentalAdvance,
+        totalContractPaid,
+        transfersReceived,
+        transfersSent,
+        totalClientReceived,
         totalInterestCost,
         totalProfitEarned,
-        currentBalance,
+        capitalBalance,
+        totalMoneyIn,
+        totalMoneyOut,
+        netHolding,
+        currentBalance: capitalBalance, // kept for backward compat
       };
     });
-  }, [partners, contributions, withdrawals, returns, profitShares, distributedProfit]);
+  }, [partners, contributions, withdrawals, returns, profitShares, distributedProfit,
+      borrowings, repaymentsList, expenses, rentalPaymentsList, equipmentRentals,
+      contractPayments, moneyTransfers, clientPayments]);
 
   const totalCapital = partnerSummaries.reduce((s, p) => s + p.totalInvested, 0);
   const totalWithdrawnAll = partnerSummaries.reduce((s, p) => s + p.totalWithdrawn, 0);
   const totalBalance = partnerSummaries.reduce((s, p) => s + p.currentBalance, 0);
   const totalInterest = partnerSummaries.reduce((s, p) => s + p.totalInterestCost, 0);
+  const totalNetHolding = partnerSummaries.reduce((s, p) => s + p.netHolding, 0);
 
   const getName = (id: string, list: any[]) => list.find(i => i.id === id)?.name || "—";
 
@@ -451,6 +549,15 @@ export default function PartnerCapitalPage() {
   const summaryRows = partnerSummaries.map(p => ({
     ...p,
     investedDisplay: fmt(p.totalInvested),
+    borrowedDisplay: fmt(p.totalBorrowed),
+    expensesDisplay: fmt(p.totalExpensesPaid),
+    repaidDisplay: fmt(p.totalRepaid),
+    transfersInDisplay: fmt(p.transfersReceived),
+    transfersOutDisplay: fmt(p.transfersSent),
+    clientReceivedDisplay: fmt(p.totalClientReceived),
+    moneyInDisplay: fmt(p.totalMoneyIn),
+    moneyOutDisplay: fmt(p.totalMoneyOut),
+    holdingDisplay: fmt(p.netHolding),
     withdrawnDisplay: fmt(p.totalWithdrawn),
     returnedDisplay: fmt(p.totalReturned),
     interestDisplay: fmt(p.totalInterestCost),
@@ -688,53 +795,91 @@ export default function PartnerCapitalPage() {
       </PageHeader>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard title="Total Capital" value={fmt(totalCapital)} icon={Wallet} />
         <StatCard title="Total Withdrawn" value={fmt(totalWithdrawnAll)} icon={ArrowUpRight} />
-        <StatCard title="Current Balance" value={fmt(totalBalance)} icon={Landmark} />
+        <StatCard title="Capital Balance" value={fmt(totalBalance)} icon={Landmark} />
+        <StatCard title="Net Holding" value={fmt(totalNetHolding)} icon={DollarSign} />
         <StatCard title="Interest Cost" value={fmt(totalInterest)} icon={TrendingUp} />
       </div>
 
-      {/* Partner Capital Summary Table */}
+      {/* Partner Financial Summary */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Capital Summary</CardTitle>
+          <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Financial Summary</CardTitle>
+          <p className="text-xs text-muted-foreground mt-1">
+            Net Holding = (Capital + Borrowed + Transfers In + Client Received) − (Expenses + Rentals + Contracts + Repaid + Transfers Out + Withdrawn + Returned)
+          </p>
         </CardHeader>
         <CardContent>
           {summaryRows.length === 0 ? (
             <p className="text-center text-muted-foreground py-4">No partners found. Add partners in Profit Sharing first.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left">
-                    <th className="py-2 pr-4 font-medium text-muted-foreground">Partner</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Invested</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Withdrawn</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Returned</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Interest Cost</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Profit Earned</th>
-                    <th className="py-2 font-medium text-muted-foreground text-right">Current Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summaryRows.map(row => (
-                    <tr key={row.id} className="border-b border-border/50">
-                      <td className="py-2.5 pr-4 font-medium">
-                        <button className="text-primary hover:underline cursor-pointer" onClick={() => navigate(`/partner-capital/${row.id}`)}>
-                          {row.name}
-                        </button>
-                      </td>
-                      <td className="py-2.5 pr-4 text-right text-primary">{row.investedDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-destructive">{row.withdrawnDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-muted-foreground">{row.returnedDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-destructive">{row.interestDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-primary">{row.profitDisplay}</td>
-                      <td className="py-2.5 text-right font-semibold">{row.balanceDisplay}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-4">
+              {summaryRows.map(row => (
+                <Card key={row.id} className="border">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <button className="text-primary hover:underline cursor-pointer font-semibold text-base" onClick={() => navigate(`/partner-capital/${row.id}`)}>
+                        {row.name}
+                      </button>
+                      <Badge variant={row.netHolding >= 0 ? "default" : "destructive"} className="text-sm px-3 py-1">
+                        Net Holding: {row.holdingDisplay}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Capital</p>
+                        <p className="font-bold text-primary">{row.investedDisplay}</p>
+                      </div>
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Borrowed</p>
+                        <p className="font-bold text-primary">{row.borrowedDisplay}</p>
+                      </div>
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Transfers In</p>
+                        <p className="font-bold text-primary">{row.transfersInDisplay}</p>
+                      </div>
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Client Rcvd</p>
+                        <p className="font-bold text-primary">{row.clientReceivedDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Expenses</p>
+                        <p className="font-bold text-destructive">{row.expensesDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Repaid</p>
+                        <p className="font-bold text-destructive">{row.repaidDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Transfers Out</p>
+                        <p className="font-bold text-destructive">{row.transfersOutDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Rentals</p>
+                        <p className="font-bold text-destructive">{fmt(row.totalRentalPaid)}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Contracts</p>
+                        <p className="font-bold text-destructive">{fmt(row.totalContractPaid)}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Withdrawn</p>
+                        <p className="font-bold">{row.withdrawnDisplay}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Profit Earned</p>
+                        <p className="font-bold text-primary">{row.profitDisplay}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Interest Cost</p>
+                        <p className="font-bold text-destructive">{row.interestDisplay}</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           )}
         </CardContent>
