@@ -795,49 +795,93 @@ export default function PartnerCapitalPage() {
       </PageHeader>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard title="Total Capital" value={fmt(totalCapital)} icon={Wallet} />
         <StatCard title="Total Withdrawn" value={fmt(totalWithdrawnAll)} icon={ArrowUpRight} />
-        <StatCard title="Current Balance" value={fmt(totalBalance)} icon={Landmark} />
+        <StatCard title="Capital Balance" value={fmt(totalBalance)} icon={Landmark} />
+        <StatCard title="Net Holding" value={fmt(totalNetHolding)} icon={DollarSign} />
         <StatCard title="Interest Cost" value={fmt(totalInterest)} icon={TrendingUp} />
       </div>
 
-      {/* Partner Capital Summary Table */}
+      {/* Partner Financial Summary */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Capital Summary</CardTitle>
+          <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Financial Summary</CardTitle>
+          <p className="text-xs text-muted-foreground mt-1">
+            Net Holding = (Capital + Borrowed + Transfers In + Client Received) − (Expenses + Rentals + Contracts + Repaid + Transfers Out + Withdrawn + Returned)
+          </p>
         </CardHeader>
         <CardContent>
           {summaryRows.length === 0 ? (
             <p className="text-center text-muted-foreground py-4">No partners found. Add partners in Profit Sharing first.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left">
-                    <th className="py-2 pr-4 font-medium text-muted-foreground">Partner</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Invested</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Withdrawn</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Returned</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Interest Cost</th>
-                    <th className="py-2 pr-4 font-medium text-muted-foreground text-right">Profit Earned</th>
-                    <th className="py-2 font-medium text-muted-foreground text-right">Current Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summaryRows.map(row => (
-                    <tr key={row.id} className="border-b border-border/50">
-                      <td className="py-2.5 pr-4 font-medium">
-                        <button className="text-primary hover:underline cursor-pointer" onClick={() => navigate(`/partner-capital/${row.id}`)}>
-                          {row.name}
-                        </button>
-                      </td>
-                      <td className="py-2.5 pr-4 text-right text-primary">{row.investedDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-destructive">{row.withdrawnDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-muted-foreground">{row.returnedDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-destructive">{row.interestDisplay}</td>
-                      <td className="py-2.5 pr-4 text-right text-primary">{row.profitDisplay}</td>
-                      <td className="py-2.5 text-right font-semibold">{row.balanceDisplay}</td>
+            <div className="space-y-4">
+              {summaryRows.map(row => (
+                <Card key={row.id} className="border">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <button className="text-primary hover:underline cursor-pointer font-semibold text-base" onClick={() => navigate(`/partner-capital/${row.id}`)}>
+                        {row.name}
+                      </button>
+                      <Badge variant={row.netHolding >= 0 ? "default" : "destructive"} className="text-sm px-3 py-1">
+                        Net Holding: {row.holdingDisplay}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Capital</p>
+                        <p className="font-bold text-primary">{row.investedDisplay}</p>
+                      </div>
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Borrowed</p>
+                        <p className="font-bold text-primary">{row.borrowedDisplay}</p>
+                      </div>
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Transfers In</p>
+                        <p className="font-bold text-primary">{row.transfersInDisplay}</p>
+                      </div>
+                      <div className="bg-primary/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Client Rcvd</p>
+                        <p className="font-bold text-primary">{row.clientReceivedDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Expenses</p>
+                        <p className="font-bold text-destructive">{row.expensesDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Repaid</p>
+                        <p className="font-bold text-destructive">{row.repaidDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Transfers Out</p>
+                        <p className="font-bold text-destructive">{row.transfersOutDisplay}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Rentals</p>
+                        <p className="font-bold text-destructive">{fmt(row.totalRentalPaid)}</p>
+                      </div>
+                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Contracts</p>
+                        <p className="font-bold text-destructive">{fmt(row.totalContractPaid)}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Withdrawn</p>
+                        <p className="font-bold">{row.withdrawnDisplay}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Profit Earned</p>
+                        <p className="font-bold text-primary">{row.profitDisplay}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2 text-center">
+                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Interest Cost</p>
+                        <p className="font-bold text-destructive">{row.interestDisplay}</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
                     </tr>
                   ))}
                 </tbody>
