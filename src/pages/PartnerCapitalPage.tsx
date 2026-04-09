@@ -881,6 +881,7 @@ export default function PartnerCapitalPage() {
                 </Card>
               ))}
             </div>
+          )}
         </CardContent>
       </Card>
 
