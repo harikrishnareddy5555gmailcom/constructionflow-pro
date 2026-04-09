@@ -703,6 +703,12 @@ export default function BorrowingsPage() {
                       <span className="text-muted-foreground">Rate: </span>
                       <span className="font-semibold">{b.monthly_rate}%/m</span>
                     </div>
+                    {!b.isFullyPaid && b.interestAccrued > 0 && (
+                      <div>
+                        <span className="text-muted-foreground">Interest: </span>
+                        <span className="font-semibold text-warning">{fmt(b.interestAccrued)}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Right: Outstanding */}
