@@ -294,6 +294,7 @@ export default function PartnerCapitalPage() {
   const totalWithdrawnAll = partnerSummaries.reduce((s, p) => s + p.totalWithdrawn, 0);
   const totalBalance = partnerSummaries.reduce((s, p) => s + p.currentBalance, 0);
   const totalInterest = partnerSummaries.reduce((s, p) => s + p.totalInterestCost, 0);
+  const totalNetHolding = partnerSummaries.reduce((s, p) => s + p.netHolding, 0);
 
   const getName = (id: string, list: any[]) => list.find(i => i.id === id)?.name || "—";
 
