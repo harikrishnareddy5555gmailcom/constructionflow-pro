@@ -169,9 +169,10 @@ export default function PartnerCapitalPage() {
     return map;
   }, [ledgerEntries, partners]);
 
-  // Partner summaries
+  // Partner summaries — full financial picture
   const partnerSummaries = useMemo(() => {
     return partners.map(partner => {
+      // Capital contributions
       const totalInvested = contributions
         .filter((c: any) => c.partner_id === partner.id)
         .reduce((sum: number, c: any) => sum + Number(c.amount || 0), 0);
@@ -184,7 +185,53 @@ export default function PartnerCapitalPage() {
         .filter((r: any) => r.partner_id === partner.id)
         .reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0);
 
-      // Interest cost from contributions with interest rates
+      // Borrowings by this partner (net received = borrowed - charges)
+      const partnerBorrowings = borrowings.filter((b: any) => b.borrowed_by === partner.name);
+      const totalBorrowed = partnerBorrowings.reduce((s: number, b: any) => {
+        const charges = (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0);
+        return s + (b.borrowed_amount - charges);
+      }, 0);
+
+      // Repayments made by this partner (via borrowing's borrowed_by)
+      const partnerBorrowingIds = new Set(partnerBorrowings.map((b: any) => b.id));
+      const totalRepaid = repaymentsList
+        .filter((r: any) => partnerBorrowingIds.has(r.borrowing_id))
+        .reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
+
+      // Expenses paid by this partner
+      const totalExpensesPaid = expenses
+        .filter((e: any) => e.paid_by_partner_id === partner.id)
+        .reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+
+      // Rental payments by this partner
+      const totalRentalPaid = rentalPaymentsList
+        .filter((r: any) => r.paid_by_partner_id === partner.id)
+        .reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
+
+      // Equipment rental advances by this partner
+      const totalRentalAdvance = equipmentRentals
+        .filter((r: any) => r.paid_by_partner_id === partner.id)
+        .reduce((s: number, r: any) => s + Number(r.advance_paid || 0), 0);
+
+      // Contract payments by this partner
+      const totalContractPaid = contractPayments
+        .filter((c: any) => c.paid_by_partner_id === partner.id)
+        .reduce((s: number, c: any) => s + Number(c.amount || 0), 0);
+
+      // Money transfers: received vs sent
+      const transfersReceived = moneyTransfers
+        .filter((t: any) => t.to_person === partner.name && t.transfer_type !== "personal_use" && t.purpose !== "Personal Use")
+        .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
+      const transfersSent = moneyTransfers
+        .filter((t: any) => t.from_person === partner.name)
+        .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
+
+      // Client payments received by this partner
+      const totalClientReceived = clientPayments
+        .filter((p: any) => p.received_by === partner.name || p.received_by === partner.id)
+        .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+
+      // Interest cost from capital contributions
       const partnerContribs = contributions.filter((c: any) => c.partner_id === partner.id && Number(c.interest_rate) > 0);
       let totalInterestCost = 0;
       partnerContribs.forEach((c: any) => {
@@ -204,7 +251,15 @@ export default function PartnerCapitalPage() {
         totalProfitEarned += distributedProfit[key] || 0;
       });
 
-      const currentBalance = totalInvested - totalWithdrawn - totalReturned;
+      // Total money in for this partner
+      const totalMoneyIn = totalInvested + totalBorrowed + transfersReceived + totalClientReceived;
+      // Total money out for this partner
+      const totalMoneyOut = totalWithdrawn + totalReturned + totalRepaid + totalExpensesPaid + totalRentalPaid + totalRentalAdvance + totalContractPaid + transfersSent;
+      // Net holding = what the partner currently holds in hand
+      const netHolding = totalMoneyIn - totalMoneyOut;
+
+      // Capital balance (traditional: invested - withdrawn - returned)
+      const capitalBalance = totalInvested - totalWithdrawn - totalReturned;
 
       return {
         id: partner.id,
@@ -214,12 +269,26 @@ export default function PartnerCapitalPage() {
         totalInvested,
         totalWithdrawn,
         totalReturned,
+        totalBorrowed,
+        totalRepaid,
+        totalExpensesPaid,
+        totalRentalPaid: totalRentalPaid + totalRentalAdvance,
+        totalContractPaid,
+        transfersReceived,
+        transfersSent,
+        totalClientReceived,
         totalInterestCost,
         totalProfitEarned,
-        currentBalance,
+        capitalBalance,
+        totalMoneyIn,
+        totalMoneyOut,
+        netHolding,
+        currentBalance: capitalBalance, // kept for backward compat
       };
     });
-  }, [partners, contributions, withdrawals, returns, profitShares, distributedProfit]);
+  }, [partners, contributions, withdrawals, returns, profitShares, distributedProfit,
+      borrowings, repaymentsList, expenses, rentalPaymentsList, equipmentRentals,
+      contractPayments, moneyTransfers, clientPayments]);
 
   const totalCapital = partnerSummaries.reduce((s, p) => s + p.totalInvested, 0);
   const totalWithdrawnAll = partnerSummaries.reduce((s, p) => s + p.totalWithdrawn, 0);
