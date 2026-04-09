@@ -67,9 +67,21 @@ export default function PartnerCapitalPage() {
   const [distributeOpen, setDistributeOpen] = useState(false);
   const [distProjectId, setDistProjectId] = useState("");
 
+  // Additional data for full partner balance
+  const [borrowings, setBorrowings] = useState<any[]>([]);
+  const [repaymentsList, setRepaymentsList] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [rentalPaymentsList, setRentalPaymentsList] = useState<any[]>([]);
+  const [equipmentRentals, setEquipmentRentals] = useState<any[]>([]);
+  const [contractPayments, setContractPayments] = useState<any[]>([]);
+  const [moneyTransfers, setMoneyTransfers] = useState<any[]>([]);
+  const [clientPayments, setClientPayments] = useState<any[]>([]);
+
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: le }] = await Promise.all([
+    const [{ data: p }, { data: proj }, { data: cont }, { data: wd }, { data: ret }, { data: ps }, { data: le },
+      { data: borr }, { data: repays }, { data: exp }, { data: rentPay }, { data: eqRent }, { data: conPay }, { data: transfers }, { data: cliPay }
+    ] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("capital_contributions" as any).select("*").order("date", { ascending: false }),
@@ -77,6 +89,14 @@ export default function PartnerCapitalPage() {
       supabase.from("capital_returns" as any).select("*").order("date", { ascending: false }),
       supabase.from("profit_shares").select("*"),
       supabase.from("ledger_entries").select("*").order("date", { ascending: true }),
+      supabase.from("borrowings").select("*"),
+      supabase.from("repayments").select("*, borrowings!inner(borrowed_by)"),
+      supabase.from("expenses").select("*"),
+      supabase.from("rental_payments").select("*"),
+      supabase.from("equipment_rentals").select("*"),
+      supabase.from("contract_payments").select("*"),
+      supabase.from("money_transfers").select("*"),
+      supabase.from("payments").select("*").eq("status", "Received"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
@@ -85,6 +105,14 @@ export default function PartnerCapitalPage() {
     setReturns(ret || []);
     setProfitShares(ps || []);
     setLedgerEntries(le || []);
+    setBorrowings(borr || []);
+    setRepaymentsList(repays || []);
+    setExpenses(exp || []);
+    setRentalPaymentsList(rentPay || []);
+    setEquipmentRentals(eqRent || []);
+    setContractPayments(conPay || []);
+    setMoneyTransfers(transfers || []);
+    setClientPayments(cliPay || []);
     setLoading(false);
   };
 
