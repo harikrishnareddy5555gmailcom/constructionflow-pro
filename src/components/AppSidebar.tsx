@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type AppRole } from "@/components/AuthProvider";
+import { useCompany } from "@/components/CompanyProvider";
 import { supabase } from "@/integrations/supabase/client";
 
 interface NavItem {
@@ -39,6 +40,7 @@ const navItems: NavItem[] = [
 
 export function AppSidebar() {
   const location = useLocation();
+  const { companyName, logoUrl } = useCompany();
   const { user, signOut, role } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -75,12 +77,16 @@ export function AppSidebar() {
   const SidebarContent = () => (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-3 px-5 py-5 border-b border-sidebar-border">
-        <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary">
-          <Building2 className="w-5 h-5 text-primary-foreground" />
-        </div>
+        {logoUrl ? (
+          <img src={logoUrl} alt={companyName} className="w-9 h-9 rounded-lg object-cover" />
+        ) : (
+          <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary">
+            <Building2 className="w-5 h-5 text-primary-foreground" />
+          </div>
+        )}
         {!collapsed && (
           <div>
-            <h1 className="text-sm font-bold text-sidebar-accent-foreground tracking-tight">SR CONSTRUCTIONS</h1>
+            <h1 className="text-sm font-bold text-sidebar-accent-foreground tracking-tight">{companyName}</h1>
             <p className="text-[10px] text-sidebar-foreground uppercase tracking-widest">ERP System</p>
           </div>
         )}
