@@ -4,31 +4,34 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
-import { Loader2, User, Building2 } from "lucide-react";
+import { useCompany } from "@/components/CompanyProvider";
+import { Loader2, User, Building2, Upload, X } from "lucide-react";
 
-const SETTINGS_KEYS = ["company_name", "email", "phone", "gst", "address"] as const;
+const SETTINGS_KEYS = ["company_name", "email", "phone", "gst", "address", "company_logo"] as const;
 
 export default function SettingsPage() {
   const { user, role } = useAuth();
+  const { logoUrl: currentLogo } = useCompany();
 
-  // Profile state
   const [fullName, setFullName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
   const [profilePhone, setProfilePhone] = useState("");
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileSaving, setProfileSaving] = useState(false);
 
-  // Company state (admin only)
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [gst, setGst] = useState("");
   const [address, setAddress] = useState("");
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -65,6 +68,7 @@ export default function SettingsPage() {
         setPhone(map.phone || "");
         setGst(map.gst || "");
         setAddress(map.address || "");
+        if (map.company_logo) setLogoPreview(map.company_logo);
       }
       setLoading(false);
     };
@@ -84,14 +88,47 @@ export default function SettingsPage() {
     setProfileSaving(false);
   };
 
+  const handleLogoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { toast.error("Logo must be under 2MB"); return; }
+    setLogoFile(file);
+    setLogoPreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveLogo = () => {
+    setLogoFile(null);
+    setLogoPreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const handleCompanySave = async () => {
     setSaving(true);
+    let logoUrl = logoPreview;
+
+    // Upload logo if new file selected
+    if (logoFile) {
+      const ext = logoFile.name.split(".").pop();
+      const path = `logo.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("company-assets")
+        .upload(path, logoFile, { upsert: true });
+      if (uploadError) {
+        toast.error("Logo upload failed: " + uploadError.message);
+        setSaving(false);
+        return;
+      }
+      const { data: urlData } = supabase.storage.from("company-assets").getPublicUrl(path);
+      logoUrl = urlData.publicUrl + "?t=" + Date.now();
+    }
+
     const entries = [
       { key: "company_name", value: companyName },
       { key: "email", value: email },
       { key: "phone", value: phone },
       { key: "gst", value: gst },
       { key: "address", value: address },
+      { key: "company_logo", value: logoUrl || "" },
     ];
     for (const entry of entries) {
       const { error } = await supabase
@@ -99,6 +136,7 @@ export default function SettingsPage() {
         .upsert({ key: entry.key, value: entry.value, updated_at: new Date().toISOString() }, { onConflict: "key" });
       if (error) { toast.error(`Failed: ${error.message}`); setSaving(false); return; }
     }
+    setLogoFile(null);
     toast.success("Company settings saved");
     setSaving(false);
   };
@@ -111,7 +149,6 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <PageHeader title="Settings" description="Profile & system configuration" />
 
-      {/* User Profile */}
       <Card>
         <CardContent className="p-6 space-y-4">
           <div className="flex items-center gap-2 mb-2">
@@ -130,7 +167,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Company Settings - admin only */}
       {role === "admin" && (
         <Card>
           <CardContent className="p-6 space-y-4">
@@ -138,6 +174,39 @@ export default function SettingsPage() {
               <Building2 className="w-4 h-4 text-primary" />
               <h3 className="font-semibold text-sm">Company Details</h3>
             </div>
+
+            {/* Logo upload */}
+            <div className="space-y-2">
+              <Label>Company Logo</Label>
+              <div className="flex items-center gap-4">
+                {logoPreview ? (
+                  <div className="relative">
+                    <img src={logoPreview} alt="Logo" className="w-16 h-16 rounded-lg object-cover border border-border" />
+                    <button
+                      onClick={handleRemoveLogo}
+                      className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-destructive-foreground rounded-full flex items-center justify-center"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-16 h-16 rounded-lg border-2 border-dashed border-muted-foreground/30 flex items-center justify-center cursor-pointer hover:border-primary/50 transition-colors"
+                  >
+                    <Upload className="w-5 h-5 text-muted-foreground" />
+                  </div>
+                )}
+                <div>
+                  <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                    {logoPreview ? "Change Logo" : "Upload Logo"}
+                  </Button>
+                  <p className="text-[10px] text-muted-foreground mt-1">PNG, JPG. Max 2MB.</p>
+                </div>
+                <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleLogoSelect} />
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2"><Label>Company Name</Label><Input placeholder="Your company name" value={companyName} onChange={e => setCompanyName(e.target.value)} /></div>
               <div className="space-y-2"><Label>Email</Label><Input placeholder="info@company.com" value={email} onChange={e => setEmail(e.target.value)} /></div>
