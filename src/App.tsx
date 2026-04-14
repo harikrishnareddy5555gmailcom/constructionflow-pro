@@ -68,7 +68,7 @@ const App = () => (
               <Route path="/users" element={<RoleGuard allowedRoles={["admin"]}><UsersPage /></RoleGuard>} />
               <Route path="/permissions" element={<RoleGuard allowedRoles={["admin"]}><PermissionsPage /></RoleGuard>} />
               <Route path="/activity-log" element={<RoleGuard allowedRoles={["admin"]}><ActivityLogPage /></RoleGuard>} />
-              <Route path="/settings" element={<RoleGuard allowedRoles={["admin"]}><SettingsPage /></RoleGuard>} />
+              <Route path="/settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

@@ -34,7 +34,7 @@ const navItems: NavItem[] = [
   { label: "Reports", path: "/reports", icon: PieChart, roles: ["admin"] },
   { label: "Users", path: "/users", icon: Users2, roles: ["admin"] },
   { label: "Activity Log", path: "/activity-log", icon: Activity, roles: ["admin"] },
-  { label: "Settings", path: "/settings", icon: Settings, roles: ["admin"] },
+  { label: "Settings", path: "/settings", icon: Settings },
 ];
 
 export function AppSidebar() {
