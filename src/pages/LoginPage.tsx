@@ -120,10 +120,14 @@ export default function LoginPage() {
       <div className="w-full max-w-sm animate-fade-in">
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary mb-4">
-            <Building2 className="w-7 h-7 text-primary-foreground" />
-          </div>
-          <h1 className="text-xl font-bold text-sidebar-accent-foreground">SR CONSTRUCTIONS</h1>
+          {logoUrl ? (
+            <img src={logoUrl} alt={companyName} className="inline-block w-14 h-14 rounded-2xl object-cover mb-4" />
+          ) : (
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary mb-4">
+              <Building2 className="w-7 h-7 text-primary-foreground" />
+            </div>
+          )}
+          <h1 className="text-xl font-bold text-sidebar-accent-foreground">{companyName}</h1>
           <p className="text-xs text-sidebar-foreground uppercase tracking-[0.2em] mt-1">ERP System</p>
         </div>
 
