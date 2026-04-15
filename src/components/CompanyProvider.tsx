@@ -13,6 +13,24 @@ export const useCompany = () => useContext(CompanyContext);
 export function CompanyProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<CompanySettings>({ companyName: "SR CONSTRUCTIONS", logoUrl: null });
 
+  // Update browser tab title when company name changes
+  useEffect(() => {
+    document.title = `${settings.companyName} ERP`;
+  }, [settings.companyName]);
+
+  // Update favicon when logo changes
+  useEffect(() => {
+    if (settings.logoUrl) {
+      let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
+      if (!link) {
+        link = document.createElement("link");
+        link.rel = "icon";
+        document.head.appendChild(link);
+      }
+      link.href = settings.logoUrl;
+    }
+  }, [settings.logoUrl]);
+
   useEffect(() => {
     const load = async () => {
       const { data } = await supabase
