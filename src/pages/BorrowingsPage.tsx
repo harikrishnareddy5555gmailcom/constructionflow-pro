@@ -860,23 +860,62 @@ export default function BorrowingsPage() {
                   </div>
                 </div>
 
-                {/* Remaining Principal Info for partial payments */}
-                {!selectedBorrowing.isFullyPaid && selectedBorrowing.totalRepaid > 0 && (
-                  <div className="p-3 rounded-xl bg-muted/50 border text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Original Amount</span>
-                      <span className="font-medium">{fmt(selectedBorrowing.borrowed_amount)}</span>
+                {/* Remaining Principal with Progress Bar */}
+                {!selectedBorrowing.isFullyPaid && (
+                  <div className="p-4 rounded-xl bg-muted/50 border space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Calculator className="w-3.5 h-3.5" /> Repayment Progress
+                      </h4>
+                      <span className="text-xs font-bold text-primary">
+                        {selectedBorrowing.borrowed_amount > 0 
+                          ? `${Math.min(100, Math.round((selectedBorrowing.totalRepaid / selectedBorrowing.borrowed_amount) * 100))}%`
+                          : "0%"}
+                      </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Repaid</span>
-                      <span className="font-medium text-success">{fmt(selectedBorrowing.totalRepaid)}</span>
+                    {/* Progress bar */}
+                    <div className="w-full h-3 rounded-full bg-muted overflow-hidden">
+                      <div 
+                        className="h-full rounded-full bg-gradient-to-r from-success to-success/80 transition-all duration-500"
+                        style={{ width: `${Math.min(100, selectedBorrowing.borrowed_amount > 0 ? (selectedBorrowing.totalRepaid / selectedBorrowing.borrowed_amount) * 100 : 0)}%` }}
+                      />
                     </div>
-                    <Separator />
-                    <div className="flex justify-between font-semibold">
-                      <span>Remaining Principal</span>
-                      <span className="text-destructive">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                    <div className="text-xs space-y-1.5">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Original Amount</span>
+                        <span className="font-medium">{fmt(selectedBorrowing.borrowed_amount)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Total Repaid</span>
+                        <span className="font-medium text-success">{fmt(selectedBorrowing.totalRepaid)}</span>
+                      </div>
+                      <Separator />
+                      <div className="flex justify-between font-semibold">
+                        <span>Remaining Principal</span>
+                        <span className="text-destructive">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                      </div>
+                      {selectedBorrowing.interestAccrued > 0 && (
+                        <>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">+ Estimated Interest</span>
+                            <span className="font-medium text-warning">{fmt(selectedBorrowing.interestAccrued)}</span>
+                          </div>
+                          <div className="flex justify-between font-bold text-sm pt-1 border-t">
+                            <span>Total Outstanding</span>
+                            <span className="text-destructive">{fmt(selectedBorrowing.outstandingBalance)}</span>
+                          </div>
+                        </>
+                      )}
+                      {selectedBorrowing.totalInterestRecorded > 0 && (
+                        <div className="flex justify-between pt-1">
+                          <span className="text-muted-foreground">Interest Recorded So Far</span>
+                          <span className="font-medium text-warning">{fmt(selectedBorrowing.totalInterestRecorded)}</span>
+                        </div>
+                      )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground">Interest is calculated on remaining principal only</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Interest calculated at {selectedBorrowing.monthly_rate}%/month on remaining principal
+                    </p>
                   </div>
                 )}
 
@@ -1013,28 +1052,45 @@ export default function BorrowingsPage() {
                   </div>
                 ) : showInterestForm ? (
                   <div className="space-y-3 p-4 rounded-xl border border-warning/20 bg-warning/5">
-                    <h4 className="text-sm font-semibold">Record Interest Charge</h4>
-                    <p className="text-xs text-muted-foreground">
-                      Remaining principal: {fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}
-                    </p>
+                    <h4 className="text-sm font-semibold flex items-center gap-2">
+                      <TrendingDown className="w-4 h-4 text-warning" /> Record Interest Charge
+                    </h4>
+                    <div className="p-2.5 rounded-lg bg-warning/10 border border-warning/20 text-xs space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Remaining Principal</span>
+                        <span className="font-bold">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Monthly Rate</span>
+                        <span className="font-bold">{selectedBorrowing.monthly_rate}%</span>
+                      </div>
+                      {selectedBorrowing.totalInterestRecorded > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Already Recorded</span>
+                          <span className="font-bold text-warning">{fmt(selectedBorrowing.totalInterestRecorded)}</span>
+                        </div>
+                      )}
+                    </div>
                     <Select value={intProjectId} onValueChange={(v) => {
                       setIntProjectId(v);
-                      if (selectedBorrowing && v && v !== "none" && intPeriodStart && intPeriodEnd) {
-                        const allocForProject = selectedBorrowing.allocations
-                          .filter(a => a.project_id === v)
-                          .reduce((s, a) => s + a.amount, 0);
-                        // Use remaining principal proportion for interest calc
+                      if (selectedBorrowing && intPeriodStart && intPeriodEnd) {
                         const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
-                        const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
-                        const principalForProject = remainingPrincipal * proportion;
                         const days = daysBetween(intPeriodStart, intPeriodEnd);
-                        const autoInt = calcInterest(principalForProject, selectedBorrowing.monthly_rate || 0, days);
-                        setIntAmount(String(autoInt));
+                        if (v === "none" || !v) {
+                          // General: use full remaining principal
+                          setIntAmount(String(calcInterest(remainingPrincipal, selectedBorrowing.monthly_rate || 0, days)));
+                        } else {
+                          const allocForProject = selectedBorrowing.allocations
+                            .filter(a => a.project_id === v)
+                            .reduce((s, a) => s + a.amount, 0);
+                          const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
+                          setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
+                        }
                       }
                     }}>
                       <SelectTrigger><SelectValue placeholder="Charge to project (optional)" /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="none">General</SelectItem>
+                        <SelectItem value="none">General (full principal)</SelectItem>
                         {selectedBorrowing.allocations.length > 0 ? (
                           [...new Map(selectedBorrowing.allocations.map(a => [a.project_id, a])).values()].map(a => (
                             <SelectItem key={a.project_id} value={a.project_id}>
@@ -1049,69 +1105,119 @@ export default function BorrowingsPage() {
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5"><Label className="text-xs">Period Start</Label><Input type="date" value={intPeriodStart} onChange={e => {
                         setIntPeriodStart(e.target.value);
-                        if (selectedBorrowing && intProjectId && intProjectId !== "none" && e.target.value && intPeriodEnd) {
-                          const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                        if (selectedBorrowing && e.target.value && intPeriodEnd) {
                           const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
-                          const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
                           const days = daysBetween(e.target.value, intPeriodEnd);
-                          setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
+                          if (!intProjectId || intProjectId === "none") {
+                            setIntAmount(String(calcInterest(remainingPrincipal, selectedBorrowing.monthly_rate || 0, days)));
+                          } else {
+                            const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                            const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
+                            setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
+                          }
                         }
                       }} /></div>
                       <div className="space-y-1.5"><Label className="text-xs">Period End</Label><Input type="date" value={intPeriodEnd} onChange={e => {
                         setIntPeriodEnd(e.target.value);
-                        if (selectedBorrowing && intProjectId && intProjectId !== "none" && intPeriodStart && e.target.value) {
-                          const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                        if (selectedBorrowing && intPeriodStart && e.target.value) {
                           const remainingPrincipal = Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid);
-                          const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
                           const days = daysBetween(intPeriodStart, e.target.value);
-                          setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
+                          if (!intProjectId || intProjectId === "none") {
+                            setIntAmount(String(calcInterest(remainingPrincipal, selectedBorrowing.monthly_rate || 0, days)));
+                          } else {
+                            const allocForProject = selectedBorrowing.allocations.filter(a => a.project_id === intProjectId).reduce((s, a) => s + a.amount, 0);
+                            const proportion = selectedBorrowing.borrowed_amount > 0 ? allocForProject / selectedBorrowing.borrowed_amount : 0;
+                            setIntAmount(String(calcInterest(remainingPrincipal * proportion, selectedBorrowing.monthly_rate || 0, days)));
+                          }
                         }
                       }} /></div>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Interest Amount (₹) — auto-calculated on remaining principal</Label>
+                      <Label className="text-xs">Interest Amount (₹) — auto-calculated</Label>
                       <Input type="number" value={intAmount} onChange={e => setIntAmount(e.target.value)} />
-                      {intProjectId && intProjectId !== "none" && selectedBorrowing && (
-                        <p className="text-[10px] text-muted-foreground">
-                          Based on remaining principal proportion × {selectedBorrowing.monthly_rate}%/month
-                          {intPeriodStart && intPeriodEnd && ` × ${daysBetween(intPeriodStart, intPeriodEnd)} days`}
-                        </p>
-                      )}
+                      <p className="text-[10px] text-muted-foreground">
+                        {(!intProjectId || intProjectId === "none") 
+                          ? `Full remaining principal × ${selectedBorrowing.monthly_rate}%/month`
+                          : `Project proportion × ${selectedBorrowing.monthly_rate}%/month`}
+                        {intPeriodStart && intPeriodEnd && ` × ${daysBetween(intPeriodStart, intPeriodEnd)} days`}
+                        {" "}(editable)
+                      </p>
                     </div>
                     <div className="flex gap-2">
-                      <Button className="flex-1" variant="outline" onClick={handleRecordInterest}>Record Interest</Button>
+                      <Button className="flex-1" variant="outline" onClick={handleRecordInterest}>
+                        <Calculator className="w-4 h-4 mr-1" /> Record Interest
+                      </Button>
                       <Button variant="outline" onClick={() => setShowInterestForm(false)}>Cancel</Button>
                     </div>
                   </div>
                 ) : showRepayForm ? (
                   <div className="space-y-3 p-4 rounded-xl border border-success/20 bg-success/5">
-                    <h4 className="text-sm font-semibold">Record Repayment</h4>
-                    <p className="text-xs text-muted-foreground">
-                      Remaining: {fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}
-                    </p>
+                    <h4 className="text-sm font-semibold flex items-center gap-2">
+                      <HandCoins className="w-4 h-4 text-success" /> Record Repayment
+                    </h4>
+                    {/* Remaining summary */}
+                    <div className="p-2.5 rounded-lg bg-success/10 border border-success/20 text-xs space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Remaining Principal</span>
+                        <span className="font-bold">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                      </div>
+                      {selectedBorrowing.interestAccrued > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">+ Est. Interest</span>
+                          <span className="font-bold text-warning">{fmt(selectedBorrowing.interestAccrued)}</span>
+                        </div>
+                      )}
+                      <Separator />
+                      <div className="flex justify-between font-bold">
+                        <span>Total Outstanding</span>
+                        <span>{fmt(selectedBorrowing.outstandingBalance)}</span>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5"><Label className="text-xs">Amount (₹)</Label><Input type="number" value={repayAmount} onChange={e => setRepayAmount(e.target.value)} /></div>
                       <div className="space-y-1.5"><Label className="text-xs">Date</Label><Input type="date" value={repayDate} onChange={e => setRepayDate(e.target.value)} /></div>
                     </div>
-                    <div className="space-y-1.5"><Label className="text-xs">Note</Label><Input placeholder="e.g. EMI payment" value={repayNote} onChange={e => setRepayNote(e.target.value)} /></div>
+                    {/* Overpayment warning */}
+                    {Number(repayAmount) > 0 && Number(repayAmount) > (selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid) && (
+                      <div className="p-2 rounded-lg bg-warning/10 border border-warning/20 text-xs text-warning flex items-center gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        Amount exceeds remaining principal of {fmt(selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid)}
+                      </div>
+                    )}
+                    <div className="space-y-1.5"><Label className="text-xs">Note</Label><Input placeholder="e.g. EMI payment, partial repayment" value={repayNote} onChange={e => setRepayNote(e.target.value)} /></div>
                     <div className="flex gap-2">
                       <Button className="flex-1" onClick={handleAddRepayment}><HandCoins className="w-4 h-4 mr-1" /> Repay</Button>
                       <Button variant="outline" onClick={() => setShowRepayForm(false)}>Cancel</Button>
                     </div>
-                    {/* Quick pay full amount button */}
+                    {/* Quick fill buttons */}
                     {selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid > 0 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full text-xs border-success/30 text-success hover:bg-success/10"
-                        onClick={() => {
-                          const remaining = selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid;
-                          setRepayAmount(String(remaining));
-                          setRepayNote("Full repayment");
-                        }}
-                      >
-                        <CheckCircle2 className="w-3 h-3 mr-1" /> Fill Full Remaining Amount ({fmt(selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid)})
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1 text-xs border-success/30 text-success hover:bg-success/10"
+                          onClick={() => {
+                            const remaining = selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid;
+                            setRepayAmount(String(remaining));
+                            setRepayNote("Full principal repayment");
+                          }}
+                        >
+                          <Banknote className="w-3 h-3 mr-1" /> Principal Only ({fmt(selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid)})
+                        </Button>
+                        {selectedBorrowing.interestAccrued > 0 && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1 text-xs border-warning/30 text-warning hover:bg-warning/10"
+                            onClick={() => {
+                              setRepayAmount(String(selectedBorrowing.outstandingBalance));
+                              setRepayNote("Full repayment (principal + interest)");
+                            }}
+                          >
+                            <CheckCircle2 className="w-3 h-3 mr-1" /> + Interest ({fmt(selectedBorrowing.outstandingBalance)})
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </div>
                 ) : (
