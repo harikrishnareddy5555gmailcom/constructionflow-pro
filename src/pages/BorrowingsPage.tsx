@@ -860,23 +860,62 @@ export default function BorrowingsPage() {
                   </div>
                 </div>
 
-                {/* Remaining Principal Info for partial payments */}
-                {!selectedBorrowing.isFullyPaid && selectedBorrowing.totalRepaid > 0 && (
-                  <div className="p-3 rounded-xl bg-muted/50 border text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Original Amount</span>
-                      <span className="font-medium">{fmt(selectedBorrowing.borrowed_amount)}</span>
+                {/* Remaining Principal with Progress Bar */}
+                {!selectedBorrowing.isFullyPaid && (
+                  <div className="p-4 rounded-xl bg-muted/50 border space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Calculator className="w-3.5 h-3.5" /> Repayment Progress
+                      </h4>
+                      <span className="text-xs font-bold text-primary">
+                        {selectedBorrowing.borrowed_amount > 0 
+                          ? `${Math.min(100, Math.round((selectedBorrowing.totalRepaid / selectedBorrowing.borrowed_amount) * 100))}%`
+                          : "0%"}
+                      </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Repaid</span>
-                      <span className="font-medium text-success">{fmt(selectedBorrowing.totalRepaid)}</span>
+                    {/* Progress bar */}
+                    <div className="w-full h-3 rounded-full bg-muted overflow-hidden">
+                      <div 
+                        className="h-full rounded-full bg-gradient-to-r from-success to-success/80 transition-all duration-500"
+                        style={{ width: `${Math.min(100, selectedBorrowing.borrowed_amount > 0 ? (selectedBorrowing.totalRepaid / selectedBorrowing.borrowed_amount) * 100 : 0)}%` }}
+                      />
                     </div>
-                    <Separator />
-                    <div className="flex justify-between font-semibold">
-                      <span>Remaining Principal</span>
-                      <span className="text-destructive">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                    <div className="text-xs space-y-1.5">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Original Amount</span>
+                        <span className="font-medium">{fmt(selectedBorrowing.borrowed_amount)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Total Repaid</span>
+                        <span className="font-medium text-success">{fmt(selectedBorrowing.totalRepaid)}</span>
+                      </div>
+                      <Separator />
+                      <div className="flex justify-between font-semibold">
+                        <span>Remaining Principal</span>
+                        <span className="text-destructive">{fmt(Math.max(0, selectedBorrowing.borrowed_amount - selectedBorrowing.totalRepaid))}</span>
+                      </div>
+                      {selectedBorrowing.interestAccrued > 0 && (
+                        <>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">+ Estimated Interest</span>
+                            <span className="font-medium text-warning">{fmt(selectedBorrowing.interestAccrued)}</span>
+                          </div>
+                          <div className="flex justify-between font-bold text-sm pt-1 border-t">
+                            <span>Total Outstanding</span>
+                            <span className="text-destructive">{fmt(selectedBorrowing.outstandingBalance)}</span>
+                          </div>
+                        </>
+                      )}
+                      {selectedBorrowing.totalInterestRecorded > 0 && (
+                        <div className="flex justify-between pt-1">
+                          <span className="text-muted-foreground">Interest Recorded So Far</span>
+                          <span className="font-medium text-warning">{fmt(selectedBorrowing.totalInterestRecorded)}</span>
+                        </div>
+                      )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground">Interest is calculated on remaining principal only</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Interest calculated at {selectedBorrowing.monthly_rate}%/month on remaining principal
+                    </p>
                   </div>
                 )}
 
