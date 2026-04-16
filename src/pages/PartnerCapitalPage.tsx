@@ -816,77 +816,138 @@ export default function PartnerCapitalPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Financial Summary</CardTitle>
           <p className="text-xs text-muted-foreground mt-1">
-            Net Holding = (Capital + Borrowed + Transfers In + Client Received) − (Expenses + Rentals + Contracts + Repaid + Transfers Out + Withdrawn + Returned)
+            Net Holding = Money In − Money Out. Shows exactly who received, spent, borrowed, and repaid.
           </p>
         </CardHeader>
         <CardContent>
           {summaryRows.length === 0 ? (
             <p className="text-center text-muted-foreground py-4">No partners found. Add partners in Profit Sharing first.</p>
           ) : (
-            <div className="space-y-4">
-              {summaryRows.map(row => (
+            <div className="space-y-6">
+              {partnerSummaries.map(row => (
                 <Card key={row.id} className="border">
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between mb-3">
+                  <CardContent className="p-4 space-y-4">
+                    <div className="flex items-center justify-between">
                       <button className="text-primary hover:underline cursor-pointer font-semibold text-base" onClick={() => navigate(`/partner-capital/${row.id}`)}>
                         {row.name}
                       </button>
                       <Badge variant={row.netHolding >= 0 ? "default" : "destructive"} className="text-sm px-3 py-1">
-                        Net Holding: {row.holdingDisplay}
+                        Net Holding: {fmt(row.netHolding)}
                       </Badge>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
-                      <div className="bg-primary/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Capital</p>
-                        <p className="font-bold text-primary">{row.investedDisplay}</p>
+
+                    {/* Money IN */}
+                    <div>
+                      <p className="text-xs font-semibold text-primary uppercase tracking-wider mb-2 flex items-center gap-1">
+                        <ArrowDownLeft className="w-3 h-3" /> Money Received (In)
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        {row.totalInvested > 0 && (
+                          <div className="bg-primary/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Capital Invested</p>
+                            <p className="font-bold text-primary">{fmt(row.totalInvested)}</p>
+                          </div>
+                        )}
+                        {row.grossBorrowed > 0 && (
+                          <div className="bg-primary/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Borrowed (Gross)</p>
+                            <p className="font-bold text-primary">{fmt(row.grossBorrowed)}</p>
+                            {row.totalCharges > 0 && <p className="text-[10px] text-destructive">- {fmt(row.totalCharges)} charges</p>}
+                            <p className="text-[10px] text-muted-foreground">Net: {fmt(row.netBorrowed)}</p>
+                          </div>
+                        )}
+                        {row.transfersReceived > 0 && (
+                          <div className="bg-primary/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Transfers In</p>
+                            <p className="font-bold text-primary">{fmt(row.transfersReceived)}</p>
+                          </div>
+                        )}
+                        {row.totalClientReceived > 0 && (
+                          <div className="bg-primary/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Client Payments Rcvd</p>
+                            <p className="font-bold text-primary">{fmt(row.totalClientReceived)}</p>
+                          </div>
+                        )}
+                        {row.totalMoneyIn === 0 && (
+                          <p className="text-muted-foreground col-span-4 text-center py-1">No money received</p>
+                        )}
                       </div>
-                      <div className="bg-primary/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Borrowed</p>
-                        <p className="font-bold text-primary">{row.borrowedDisplay}</p>
-                      </div>
-                      <div className="bg-primary/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Transfers In</p>
-                        <p className="font-bold text-primary">{row.transfersInDisplay}</p>
-                      </div>
-                      <div className="bg-primary/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Client Rcvd</p>
-                        <p className="font-bold text-primary">{row.clientReceivedDisplay}</p>
-                      </div>
-                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Expenses</p>
-                        <p className="font-bold text-destructive">{row.expensesDisplay}</p>
-                      </div>
-                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Repaid</p>
-                        <p className="font-bold text-destructive">{row.repaidDisplay}</p>
-                      </div>
-                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Transfers Out</p>
-                        <p className="font-bold text-destructive">{row.transfersOutDisplay}</p>
-                      </div>
-                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Rentals</p>
-                        <p className="font-bold text-destructive">{fmt(row.totalRentalPaid)}</p>
-                      </div>
-                      <div className="bg-destructive/5 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Contracts</p>
-                        <p className="font-bold text-destructive">{fmt(row.totalContractPaid)}</p>
-                      </div>
-                      <div className="bg-muted/50 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Withdrawn</p>
-                        <p className="font-bold">{row.withdrawnDisplay}</p>
-                      </div>
-                      <div className="bg-muted/50 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Profit Earned</p>
-                        <p className="font-bold text-primary">{row.profitDisplay}</p>
-                      </div>
-                      <div className="bg-muted/50 rounded-lg p-2 text-center">
-                        <p className="text-muted-foreground uppercase tracking-wider mb-0.5">Interest Cost</p>
-                        <p className="font-bold text-destructive">{row.interestDisplay}</p>
-                      </div>
+                      <p className="text-xs font-medium text-right mt-1">Total In: {fmt(row.totalMoneyIn)}</p>
                     </div>
+
+                    {/* Money OUT */}
+                    <div>
+                      <p className="text-xs font-semibold text-destructive uppercase tracking-wider mb-2 flex items-center gap-1">
+                        <ArrowUpRight className="w-3 h-3" /> Money Spent (Out)
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        {row.totalExpensesPaid > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Expenses Paid</p>
+                            <p className="font-bold text-destructive">{fmt(row.totalExpensesPaid)}</p>
+                          </div>
+                        )}
+                        {row.totalRepaid > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Loans Repaid</p>
+                            <p className="font-bold text-destructive">{fmt(row.totalRepaid)}</p>
+                          </div>
+                        )}
+                        {row.totalRentalPaid > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Rentals Paid</p>
+                            <p className="font-bold text-destructive">{fmt(row.totalRentalPaid)}</p>
+                          </div>
+                        )}
+                        {row.totalContractPaid > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Contract Payments</p>
+                            <p className="font-bold text-destructive">{fmt(row.totalContractPaid)}</p>
+                          </div>
+                        )}
+                        {row.transfersSent > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Transfers Out</p>
+                            <p className="font-bold text-destructive">{fmt(row.transfersSent)}</p>
+                          </div>
+                        )}
+                        {row.totalWithdrawn > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Capital Withdrawn</p>
+                            <p className="font-bold text-destructive">{fmt(row.totalWithdrawn)}</p>
+                          </div>
+                        )}
+                        {row.totalReturned > 0 && (
+                          <div className="bg-destructive/5 rounded-lg p-2 text-center">
+                            <p className="text-muted-foreground">Capital Returned</p>
+                            <p className="font-bold text-destructive">{fmt(row.totalReturned)}</p>
+                          </div>
+                        )}
+                        {row.totalMoneyOut === 0 && (
+                          <p className="text-muted-foreground col-span-4 text-center py-1">No money spent</p>
+                        )}
+                      </div>
+                      <p className="text-xs font-medium text-right mt-1">Total Out: {fmt(row.totalMoneyOut)}</p>
+                    </div>
+
+                    {/* Additional info */}
+                    {(row.totalProfitEarned > 0 || row.totalInterestCost > 0) && (
+                      <div className="flex gap-4 text-xs border-t border-border pt-2">
+                        {row.totalProfitEarned > 0 && (
+                          <span className="text-primary">Profit Earned: {fmt(row.totalProfitEarned)}</span>
+                        )}
+                        {row.totalInterestCost > 0 && (
+                          <span className="text-destructive">Interest Cost: {fmt(row.totalInterestCost)}</span>
+                        )}
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
               ))}
             </div>
           )}
