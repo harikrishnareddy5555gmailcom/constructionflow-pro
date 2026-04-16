@@ -41,47 +41,42 @@ export default function RetentionPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: ledger }, { data: proj }, { data: bills }] = await Promise.all([
-      supabase.from("ledger_entries").select("*").in("transaction_type", ["Retention Deduction", "Retention Release"]).order("date", { ascending: false }),
+    const [{ data: bills }, { data: proj }, { data: ledger }] = await Promise.all([
+      supabase.from("bills").select("*").order("date", { ascending: false }),
       supabase.from("projects").select("id, name"),
-      supabase.from("bills").select("id, bill_number, project_id"),
+      supabase.from("ledger_entries").select("*").eq("transaction_type", "Retention Release").order("date", { ascending: false }),
     ]);
 
     const projMap = Object.fromEntries((proj || []).map(p => [p.id, p.name]));
-    const billMap = Object.fromEntries((bills || []).map(b => [b.id, { billNumber: b.bill_number, projectId: b.project_id }]));
 
-    // Group by bill reference
-    const deductions: Record<string, { amount: number; date: string; project_id: string | null; ledgerId: string }> = {};
-    const releases: Record<string, { id: string; date: string; amount: number }[]> = {};
-
+    // Group retention releases by bill reference_id
+    const releasesByBill: Record<string, { id: string; date: string; amount: number }[]> = {};
     (ledger || []).forEach(e => {
-      const refId = e.reference_id || e.id;
-      if (e.transaction_type === "Retention Deduction") {
-        deductions[refId] = { amount: e.amount, date: e.date, project_id: e.project_id, ledgerId: e.id };
-      } else if (e.transaction_type === "Retention Release") {
-        if (!releases[refId]) releases[refId] = [];
-        releases[refId].push({ id: e.id, date: e.date, amount: e.amount });
-      }
+      const refId = e.reference_id || "";
+      if (!releasesByBill[refId]) releasesByBill[refId] = [];
+      releasesByBill[refId].push({ id: e.id, date: e.date, amount: Number(e.amount) });
     });
 
-    const rows: RetentionItem[] = Object.entries(deductions).map(([refId, d]) => {
-      const relList = releases[refId] || [];
-      const releasedTotal = relList.reduce((s, r) => s + r.amount, 0);
-      const held = d.amount - releasedTotal;
-      const billInfo = billMap[refId] || { billNumber: "—", projectId: d.project_id };
-      return {
-        id: d.ledgerId,
-        billId: refId,
-        projectId: billInfo.projectId || d.project_id,
-        projectName: projMap[billInfo.projectId || d.project_id || ""] || "—",
-        billNumber: billInfo.billNumber,
-        date: d.date,
-        totalRetention: d.amount,
-        released: releasedTotal,
-        held: Math.max(0, held),
-        releases: relList.sort((a, b) => a.date.localeCompare(b.date)),
-      };
-    });
+    // Build retention items from bills that have retention_amount > 0
+    const rows: RetentionItem[] = (bills || [])
+      .filter(b => (b.retention_amount || 0) > 0)
+      .map(bill => {
+        const relList = releasesByBill[bill.id] || [];
+        const releasedTotal = relList.reduce((s, r) => s + r.amount, 0);
+        const held = Math.max(0, (bill.retention_amount || 0) - releasedTotal);
+        return {
+          id: bill.id,
+          billId: bill.id,
+          projectId: bill.project_id,
+          projectName: projMap[bill.project_id || ""] || "—",
+          billNumber: bill.bill_number,
+          date: bill.date,
+          totalRetention: Number(bill.retention_amount || 0),
+          released: releasedTotal,
+          held,
+          releases: relList.sort((a, b) => a.date.localeCompare(b.date)),
+        };
+      });
 
     setItems(rows.sort((a, b) => b.date.localeCompare(a.date)));
     setLoading(false);
@@ -111,7 +106,6 @@ export default function RetentionPage() {
       toast.error(`Maximum releasable is ${fmt(selectedItem.held)}`); return;
     }
 
-    // Create ledger entry for release
     const error = await postLedger([{
       date: releaseDate,
       project_id: selectedItem.projectId,
@@ -263,9 +257,9 @@ export default function RetentionPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Progress value={(selectedItem.released / selectedItem.totalRetention) * 100} className="h-2" />
+                  <Progress value={selectedItem.totalRetention > 0 ? (selectedItem.released / selectedItem.totalRetention) * 100 : 0} className="h-2" />
                   <p className="text-xs text-center text-muted-foreground">
-                    {((selectedItem.released / selectedItem.totalRetention) * 100).toFixed(0)}% of retention released
+                    {selectedItem.totalRetention > 0 ? ((selectedItem.released / selectedItem.totalRetention) * 100).toFixed(0) : 0}% of retention released
                   </p>
                 </div>
 
