@@ -948,11 +948,6 @@ export default function PartnerCapitalPage() {
           )}
         </CardContent>
       </Card>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Tabs: Transactions + Money Flow */}
       <Tabs defaultValue="contributions">
