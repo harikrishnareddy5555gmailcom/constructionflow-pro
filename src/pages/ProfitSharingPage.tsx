@@ -463,8 +463,8 @@ export default function ProfitSharingPage() {
             { key: "projectName", label: "Project" },
             { key: "partnerName", label: "Partner" },
             { key: "shareDisplay", label: "Share %" },
-            { key: "investedDisplay", label: "Invested" },
-            { key: "receivedDisplay", label: "Received" },
+            { key: "investedDisplay", label: "Project Costs" },
+            { key: "receivedDisplay", label: "Project Revenue" },
             { key: "projectProfit", label: "Project Profit" },
             { key: "profitDisplay", label: "Partner's Share" },
             ...(canAdmin ? [{
