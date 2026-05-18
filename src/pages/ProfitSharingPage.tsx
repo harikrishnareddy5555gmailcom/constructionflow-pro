@@ -48,52 +48,76 @@ export default function ProfitSharingPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: p }, { data: proj }, { data: sh }, { data: ledger }, { data: prof }] = await Promise.all([
+    const [
+      { data: p }, { data: proj }, { data: sh }, { data: prof },
+      { data: bills }, { data: exps }, { data: rentPays }, { data: eqRent },
+      { data: conPays }, { data: borr }, { data: interest },
+    ] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("profit_shares").select("*"),
-      supabase.from("ledger_entries").select("project_id, transaction_type, debit_account, amount"),
       supabase.from("profiles").select("id, full_name, email"),
+      supabase.from("bills").select("project_id, amount"),
+      supabase.from("expenses").select("project_id, amount"),
+      supabase.from("rental_payments").select("amount, equipment_rentals!inner(project_id)"),
+      supabase.from("equipment_rentals").select("project_id, advance_paid"),
+      supabase.from("contract_payments").select("amount, work_contracts!inner(project_id)"),
+      supabase.from("borrowings").select("project_id, processing_fee, bank_charges, penalty_charges"),
+      supabase.from("interest_entries").select("project_id, amount"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
     setProfiles(prof || []);
 
-    const investedByProject: Record<string, number> = {};
-    const receivedByProject: Record<string, number> = {};
+    const revenueByProject: Record<string, number> = {};
+    const costsByProject: Record<string, number> = {};
 
-    (ledger || []).forEach(e => {
+    // Revenue = total bills raised (accrual)
+    (bills || []).forEach(b => {
+      const pid = b.project_id || "";
+      revenueByProject[pid] = (revenueByProject[pid] || 0) + Number(b.amount || 0);
+    });
+    // Costs = expenses + rental payments + rental advances + contract payments + interest + borrowing charges
+    (exps || []).forEach(e => {
       const pid = e.project_id || "";
-      const amt = e.amount || 0;
-      switch (e.transaction_type) {
-        case "Expense": case "Vendor Payment":
-          investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
-        case "Borrowing": case "Credit Card Withdrawal":
-          if (e.debit_account !== "Cash Account")
-            investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
-        case "Borrowing Interest":
-          investedByProject[pid] = (investedByProject[pid] || 0) + amt; break;
-        case "Client Payment":
-          receivedByProject[pid] = (receivedByProject[pid] || 0) + amt; break;
-        case "Retention Release":
-          receivedByProject[pid] = (receivedByProject[pid] || 0) + amt; break;
-      }
+      costsByProject[pid] = (costsByProject[pid] || 0) + Number(e.amount || 0);
+    });
+    (rentPays || []).forEach((r: any) => {
+      const pid = r.equipment_rentals?.project_id || "";
+      costsByProject[pid] = (costsByProject[pid] || 0) + Number(r.amount || 0);
+    });
+    (eqRent || []).forEach((r: any) => {
+      const pid = r.project_id || "";
+      costsByProject[pid] = (costsByProject[pid] || 0) + Number(r.advance_paid || 0);
+    });
+    (conPays || []).forEach((c: any) => {
+      const pid = c.work_contracts?.project_id || "";
+      costsByProject[pid] = (costsByProject[pid] || 0) + Number(c.amount || 0);
+    });
+    (interest || []).forEach((i: any) => {
+      const pid = i.project_id || "";
+      costsByProject[pid] = (costsByProject[pid] || 0) + Number(i.amount || 0);
+    });
+    (borr || []).forEach((b: any) => {
+      const pid = b.project_id || "";
+      const charges = Number(b.processing_fee || 0) + Number(b.bank_charges || 0) + Number(b.penalty_charges || 0);
+      costsByProject[pid] = (costsByProject[pid] || 0) + charges;
     });
 
     const enriched = (sh || []).map(s => {
       const project = (proj || []).find(pr => pr.id === s.project_id);
       const partner = (p || []).find(pa => pa.id === s.partner_id);
-      const invested = investedByProject[s.project_id] || 0;
-      const received = receivedByProject[s.project_id] || 0;
-      const profit = received - invested;
+      const revenue = revenueByProject[s.project_id] || 0;
+      const costs = costsByProject[s.project_id] || 0;
+      const profit = revenue - costs;
       const shareAmount = Math.round(profit * (s.share_percent / 100));
       return {
         ...s,
         projectName: project?.name || "—",
         partnerName: partner?.name || "—",
         shareDisplay: `${s.share_percent}%`,
-        investedDisplay: fmt(invested),
-        receivedDisplay: fmt(received),
+        investedDisplay: fmt(costs),
+        receivedDisplay: fmt(revenue),
         profitDisplay: fmt(shareAmount),
         projectProfit: fmt(profit),
       };
@@ -439,8 +463,8 @@ export default function ProfitSharingPage() {
             { key: "projectName", label: "Project" },
             { key: "partnerName", label: "Partner" },
             { key: "shareDisplay", label: "Share %" },
-            { key: "investedDisplay", label: "Invested" },
-            { key: "receivedDisplay", label: "Received" },
+            { key: "investedDisplay", label: "Project Costs" },
+            { key: "receivedDisplay", label: "Project Revenue" },
             { key: "projectProfit", label: "Project Profit" },
             { key: "profitDisplay", label: "Partner's Share" },
             ...(canAdmin ? [{
