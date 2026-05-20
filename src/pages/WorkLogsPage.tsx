@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Calendar, Image as ImageIcon, ChevronLeft, ChevronRight, Check, X, Upload, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { imageStorage } from "@/lib/imageStorage";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/components/AuthProvider";
@@ -113,27 +114,17 @@ export default function WorkLogsPage() {
     const files = Array.from(e.target.files);
     
     for (const file of files) {
-      const ext = file.name.split(".").pop();
-      const filePath = `${uploadLogId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from("work-log-images")
-        .upload(filePath, file);
-      
-      if (uploadError) {
+      try {
+        const publicUrl = await imageStorage.uploadImage({ file, folder: uploadLogId });
+        await supabase.from("work_log_images").insert({
+          work_log_id: uploadLogId,
+          image_url: publicUrl,
+          caption: file.name,
+        });
+      } catch {
         toast.error(`Failed to upload ${file.name}`);
         continue;
       }
-      
-      const { data: { publicUrl } } = supabase.storage
-        .from("work-log-images")
-        .getPublicUrl(filePath);
-      
-      await supabase.from("work_log_images").insert({
-        work_log_id: uploadLogId,
-        image_url: publicUrl,
-        caption: file.name,
-      });
     }
     
     setUploading(false);
