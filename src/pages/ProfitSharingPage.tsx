@@ -498,7 +498,10 @@ export default function ProfitSharingPage() {
             { key: "investedDisplay", label: "Project Costs" },
             { key: "receivedDisplay", label: "Project Revenue" },
             { key: "projectProfit", label: "Project Profit" },
-            { key: "profitDisplay", label: "Partner's Share" },
+            { key: "actualPaidDisplay", label: "Actually Paid" },
+            { key: "actualReceivedDisplay", label: "Actually Received" },
+            { key: "netCashDisplay", label: "Net Cash" },
+            { key: "profitDisplay", label: "Profit Share Only" },
             ...(canAdmin ? [{
               key: "actions" as const,
               label: "Actions",
