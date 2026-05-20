@@ -61,7 +61,7 @@ export default function ProfitSharingPage() {
       supabase.from("payments").select("project_id, amount, received_by, status"),
       supabase.from("expenses").select("project_id, amount, paid_by_partner_id"),
       supabase.from("rental_payments").select("amount, paid_by_partner_id, rental_id"),
-      supabase.from("equipment_rentals").select("project_id, advance_paid, paid_by_partner_id"),
+      supabase.from("equipment_rentals").select("id, project_id, advance_paid, paid_by_partner_id"),
       supabase.from("contract_payments").select("amount, paid_by_partner_id, contract_id"),
       supabase.from("work_contracts").select("id, project_id"),
       supabase.from("borrowings").select("id, project_id, borrowed_amount, processing_fee, bank_charges, penalty_charges, borrowed_by"),

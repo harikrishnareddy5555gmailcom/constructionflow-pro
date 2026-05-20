@@ -19,6 +19,7 @@ import {
   Upload, Check, X, Trash2, Download
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { imageStorage } from "@/lib/imageStorage";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { postLedger, rentalPaymentLedger, rentalAdvanceLedger } from "@/lib/ledger";
@@ -228,12 +229,13 @@ export default function ProjectDetailPage() {
     setUploading(true);
     const files = Array.from(e.target.files);
     for (const file of files) {
-      const ext = file.name.split(".").pop();
-      const filePath = `${uploadLogId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("work-log-images").upload(filePath, file);
-      if (uploadError) { toast.error(`Failed to upload ${file.name}`); continue; }
-      const { data: { publicUrl } } = supabase.storage.from("work-log-images").getPublicUrl(filePath);
-      await supabase.from("work_log_images").insert({ work_log_id: uploadLogId, image_url: publicUrl, caption: file.name });
+      try {
+        const publicUrl = await imageStorage.uploadImage({ file, folder: uploadLogId });
+        await supabase.from("work_log_images").insert({ work_log_id: uploadLogId, image_url: publicUrl, caption: file.name });
+      } catch {
+        toast.error(`Failed to upload ${file.name}`);
+        continue;
+      }
     }
     setUploading(false);
     setUploadLogId(null);
