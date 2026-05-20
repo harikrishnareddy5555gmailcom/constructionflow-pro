@@ -50,49 +50,69 @@ export default function ProfitSharingPage() {
     setLoading(true);
     const [
       { data: p }, { data: proj }, { data: sh }, { data: prof },
-      { data: bills }, { data: exps }, { data: rentPays }, { data: eqRent },
-      { data: conPays }, { data: borr }, { data: interest },
+      { data: bills }, { data: pays }, { data: exps }, { data: rentPays }, { data: eqRent },
+      { data: conPays }, { data: workContracts }, { data: borr }, { data: repays }, { data: interest }, { data: capital },
     ] = await Promise.all([
       supabase.from("partners").select("*").order("name"),
       supabase.from("projects").select("*"),
       supabase.from("profit_shares").select("*"),
       supabase.from("profiles").select("id, full_name, email"),
       supabase.from("bills").select("project_id, amount"),
-      supabase.from("expenses").select("project_id, amount"),
-      supabase.from("rental_payments").select("amount, equipment_rentals!inner(project_id)"),
-      supabase.from("equipment_rentals").select("project_id, advance_paid"),
-      supabase.from("contract_payments").select("amount, work_contracts!inner(project_id)"),
-      supabase.from("borrowings").select("project_id, processing_fee, bank_charges, penalty_charges"),
+      supabase.from("payments").select("project_id, amount, received_by, status"),
+      supabase.from("expenses").select("project_id, amount, paid_by_partner_id"),
+      supabase.from("rental_payments").select("amount, paid_by_partner_id, rental_id"),
+      supabase.from("equipment_rentals").select("id, project_id, advance_paid, paid_by_partner_id"),
+      supabase.from("contract_payments").select("amount, paid_by_partner_id, contract_id"),
+      supabase.from("work_contracts").select("id, project_id"),
+      supabase.from("borrowings").select("id, project_id, borrowed_amount, processing_fee, bank_charges, penalty_charges, borrowed_by"),
+      supabase.from("repayments").select("amount, borrowing_id, borrowings!inner(project_id, borrowed_by)"),
       supabase.from("interest_entries").select("project_id, amount"),
+      supabase.from("capital_contributions" as any).select("project_id, partner_id, amount"),
     ]);
     setPartners(p || []);
     setProjects(proj || []);
     setProfiles(prof || []);
 
+    const rentalProjectMap = Object.fromEntries((eqRent || []).map((r: any) => [r.id, r.project_id]));
+    const contractProjectMap = Object.fromEntries((workContracts || []).map((c: any) => [c.id, c.project_id]));
     const revenueByProject: Record<string, number> = {};
     const costsByProject: Record<string, number> = {};
+    const paidByPartnerProject: Record<string, number> = {};
+    const receivedByPartnerProject: Record<string, number> = {};
+    const addPartnerProject = (map: Record<string, number>, projectId: string | null | undefined, partnerId: string | null | undefined, amount: number) => {
+      if (!projectId || !partnerId) return;
+      const key = `${projectId}::${partnerId}`;
+      map[key] = (map[key] || 0) + Number(amount || 0);
+    };
 
     // Revenue = total bills raised (accrual)
     (bills || []).forEach(b => {
       const pid = b.project_id || "";
       revenueByProject[pid] = (revenueByProject[pid] || 0) + Number(b.amount || 0);
     });
+    (pays || []).filter(p => p.status === "Received").forEach((payment: any) => {
+      addPartnerProject(receivedByPartnerProject, payment.project_id, payment.received_by, Number(payment.amount || 0));
+    });
     // Costs = expenses + rental payments + rental advances + contract payments + interest + borrowing charges
     (exps || []).forEach(e => {
       const pid = e.project_id || "";
       costsByProject[pid] = (costsByProject[pid] || 0) + Number(e.amount || 0);
+      addPartnerProject(paidByPartnerProject, e.project_id, e.paid_by_partner_id, Number(e.amount || 0));
     });
     (rentPays || []).forEach((r: any) => {
-      const pid = r.equipment_rentals?.project_id || "";
+      const pid = rentalProjectMap[r.rental_id] || "";
       costsByProject[pid] = (costsByProject[pid] || 0) + Number(r.amount || 0);
+      addPartnerProject(paidByPartnerProject, pid, r.paid_by_partner_id, Number(r.amount || 0));
     });
     (eqRent || []).forEach((r: any) => {
       const pid = r.project_id || "";
       costsByProject[pid] = (costsByProject[pid] || 0) + Number(r.advance_paid || 0);
+      addPartnerProject(paidByPartnerProject, pid, r.paid_by_partner_id, Number(r.advance_paid || 0));
     });
     (conPays || []).forEach((c: any) => {
-      const pid = c.work_contracts?.project_id || "";
+      const pid = contractProjectMap[c.contract_id] || "";
       costsByProject[pid] = (costsByProject[pid] || 0) + Number(c.amount || 0);
+      addPartnerProject(paidByPartnerProject, pid, c.paid_by_partner_id, Number(c.amount || 0));
     });
     (interest || []).forEach((i: any) => {
       const pid = i.project_id || "";
@@ -102,6 +122,16 @@ export default function ProfitSharingPage() {
       const pid = b.project_id || "";
       const charges = Number(b.processing_fee || 0) + Number(b.bank_charges || 0) + Number(b.penalty_charges || 0);
       costsByProject[pid] = (costsByProject[pid] || 0) + charges;
+      const partner = (p || []).find((pa: any) => pa.name === b.borrowed_by);
+      addPartnerProject(receivedByPartnerProject, pid, partner?.id, Number(b.borrowed_amount || 0) - charges);
+      addPartnerProject(paidByPartnerProject, pid, partner?.id, charges);
+    });
+    (repays || []).forEach((r: any) => {
+      const partner = (p || []).find((pa: any) => pa.name === r.borrowings?.borrowed_by);
+      addPartnerProject(paidByPartnerProject, r.borrowings?.project_id, partner?.id, Number(r.amount || 0));
+    });
+    (capital || []).forEach((c: any) => {
+      addPartnerProject(paidByPartnerProject, c.project_id, c.partner_id, Number(c.amount || 0));
     });
 
     const enriched = (sh || []).map(s => {
@@ -110,6 +140,8 @@ export default function ProfitSharingPage() {
       const revenue = revenueByProject[s.project_id] || 0;
       const costs = costsByProject[s.project_id] || 0;
       const profit = revenue - costs;
+      const actualPaid = paidByPartnerProject[`${s.project_id}::${s.partner_id}`] || 0;
+      const actualReceived = receivedByPartnerProject[`${s.project_id}::${s.partner_id}`] || 0;
       const shareAmount = Math.round(profit * (s.share_percent / 100));
       return {
         ...s,
@@ -118,6 +150,9 @@ export default function ProfitSharingPage() {
         shareDisplay: `${s.share_percent}%`,
         investedDisplay: fmt(costs),
         receivedDisplay: fmt(revenue),
+        actualPaidDisplay: fmt(actualPaid),
+        actualReceivedDisplay: fmt(actualReceived),
+        netCashDisplay: fmt(actualReceived - actualPaid),
         profitDisplay: fmt(shareAmount),
         projectProfit: fmt(profit),
       };
@@ -466,7 +501,10 @@ export default function ProfitSharingPage() {
             { key: "investedDisplay", label: "Project Costs" },
             { key: "receivedDisplay", label: "Project Revenue" },
             { key: "projectProfit", label: "Project Profit" },
-            { key: "profitDisplay", label: "Partner's Share" },
+            { key: "actualPaidDisplay", label: "Actually Paid" },
+            { key: "actualReceivedDisplay", label: "Actually Received" },
+            { key: "netCashDisplay", label: "Net Cash" },
+            { key: "profitDisplay", label: "Profit Share Only" },
             ...(canAdmin ? [{
               key: "actions" as const,
               label: "Actions",
