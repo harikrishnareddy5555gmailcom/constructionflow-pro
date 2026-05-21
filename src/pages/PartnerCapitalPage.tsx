@@ -90,7 +90,7 @@ export default function PartnerCapitalPage() {
       supabase.from("profit_shares").select("*"),
       supabase.from("ledger_entries").select("*").order("date", { ascending: true }),
       supabase.from("borrowings").select("*"),
-      supabase.from("repayments").select("*, borrowings!inner(borrowed_by)"),
+      supabase.from("repayments").select("*"),
       supabase.from("expenses").select("*"),
       supabase.from("rental_payments").select("*"),
       supabase.from("equipment_rentals").select("*"),
@@ -174,8 +174,8 @@ export default function PartnerCapitalPage() {
     const partnerMap = Object.fromEntries(partners.map(p => [p.id, p.name]));
 
     return partners.map(partner => {
-      // Capital contributions
-      const totalInvested = contributions
+      // Direct capital entered from Partner Capital page
+      const directCapitalContributed = contributions
         .filter((c: any) => c.partner_id === partner.id)
         .reduce((sum: number, c: any) => sum + Number(c.amount || 0), 0);
 
@@ -189,9 +189,9 @@ export default function PartnerCapitalPage() {
 
       // Borrowings by this partner (net received = borrowed - charges)
       const partnerBorrowings = borrowings.filter((b: any) => b.borrowed_by === partner.name);
-      const grossBorrowed = partnerBorrowings.reduce((s: number, b: any) => s + (b.borrowed_amount || 0), 0);
+      const grossBorrowed = partnerBorrowings.reduce((s: number, b: any) => s + Number(b.borrowed_amount || 0), 0);
       const totalCharges = partnerBorrowings.reduce((s: number, b: any) => {
-        return s + (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0);
+        return s + Number(b.processing_fee || 0) + Number(b.bank_charges || 0) + Number(b.penalty_charges || 0);
       }, 0);
       const netBorrowed = grossBorrowed - totalCharges;
 
@@ -257,11 +257,15 @@ export default function PartnerCapitalPage() {
       const totalRentals = totalRentalPaid + totalRentalAdvance;
 
       // Total money in for this partner
-      const totalMoneyIn = totalInvested + netBorrowed + transfersReceived + totalClientReceived;
+      const totalMoneyIn = directCapitalContributed + netBorrowed + transfersReceived + totalClientReceived;
       // Total money out for this partner
       const totalMoneyOut = totalWithdrawn + totalReturned + totalRepaid + totalExpensesPaid + totalRentals + totalContractPaid + transfersSent;
       // Net holding = what the partner currently holds in hand
       const netHolding = totalMoneyIn - totalMoneyOut;
+
+      // Per-capital actual investment = every partner-attributed rupee paid into/for the project.
+      // This is intentionally separate from final profit share %, which is used only after completion.
+      const totalInvested = directCapitalContributed + totalExpensesPaid + totalRentals + totalContractPaid + totalRepaid;
 
       // Capital balance (traditional: invested - withdrawn - returned)
       const capitalBalance = totalInvested - totalWithdrawn - totalReturned;
@@ -271,6 +275,7 @@ export default function PartnerCapitalPage() {
         name: partner.name,
         phone: partner.phone || "—",
         email: partner.email || "—",
+        directCapitalContributed,
         totalInvested,
         totalWithdrawn,
         totalReturned,
