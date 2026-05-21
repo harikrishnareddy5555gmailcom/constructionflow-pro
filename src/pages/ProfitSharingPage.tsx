@@ -171,8 +171,10 @@ export default function ProfitSharingPage() {
       const finalCashPool = (cashInByProject[s.project_id] || 0) - (cashOutByProject[s.project_id] || 0);
       const actualPaid = paidByPartnerProject[`${s.project_id}::${s.partner_id}`] || 0;
       const actualReceived = receivedByPartnerProject[`${s.project_id}::${s.partner_id}`] || 0;
+      const currentNetCash = actualReceived - actualPaid;
       const shareAmount = Math.round(profit * (s.share_percent / 100));
       const finalSettlement = Math.round(finalCashPool * (s.share_percent / 100));
+      const settlementDue = finalSettlement - currentNetCash;
       return {
         ...s,
         projectName: project?.name || "—",
@@ -182,8 +184,9 @@ export default function ProfitSharingPage() {
         receivedDisplay: fmt(revenue),
         actualPaidDisplay: fmt(actualPaid),
         actualReceivedDisplay: fmt(actualReceived),
-        netCashDisplay: fmt(actualReceived - actualPaid),
+        netCashDisplay: fmt(currentNetCash),
         finalSettlementDisplay: fmt(finalSettlement),
+        settlementDueDisplay: settlementDue > 0 ? `Receive ${fmt(settlementDue)}` : settlementDue < 0 ? `Pay ${fmt(Math.abs(settlementDue))}` : fmt(0),
         profitDisplay: fmt(shareAmount),
         projectProfit: fmt(profit),
       };
@@ -537,6 +540,7 @@ export default function ProfitSharingPage() {
             { key: "netCashDisplay", label: "Net Cash" },
             { key: "profitDisplay", label: "Profit/Loss by %" },
             { key: "finalSettlementDisplay", label: "Final Cash by %" },
+            { key: "settlementDueDisplay", label: "Final Settlement" },
             ...(canAdmin ? [{
               key: "actions" as const,
               label: "Actions",
