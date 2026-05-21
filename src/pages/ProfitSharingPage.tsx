@@ -79,10 +79,20 @@ export default function ProfitSharingPage() {
     const costsByProject: Record<string, number> = {};
     const paidByPartnerProject: Record<string, number> = {};
     const receivedByPartnerProject: Record<string, number> = {};
+    const cashInByProject: Record<string, number> = {};
+    const cashOutByProject: Record<string, number> = {};
     const addPartnerProject = (map: Record<string, number>, projectId: string | null | undefined, partnerId: string | null | undefined, amount: number) => {
       if (!projectId || !partnerId) return;
       const key = `${projectId}::${partnerId}`;
       map[key] = (map[key] || 0) + Number(amount || 0);
+    };
+    const addProject = (map: Record<string, number>, projectId: string | null | undefined, amount: number) => {
+      if (!projectId) return;
+      map[projectId] = (map[projectId] || 0) + Number(amount || 0);
+    };
+    const findPartnerId = (value?: string | null) => {
+      if (!value) return undefined;
+      return (p || []).find((pa: any) => pa.id === value || pa.name.toLowerCase().trim() === value.toLowerCase().trim())?.id;
     };
 
     // Revenue = total bills raised (accrual)
@@ -91,23 +101,31 @@ export default function ProfitSharingPage() {
       revenueByProject[pid] = (revenueByProject[pid] || 0) + Number(b.amount || 0);
     });
     (pays || []).filter(p => p.status === "Received").forEach((payment: any) => {
-      addPartnerProject(receivedByPartnerProject, payment.project_id, payment.received_by, Number(payment.amount || 0));
+      const amount = Number(payment.amount || 0);
+      addProject(cashInByProject, payment.project_id, amount);
+      addPartnerProject(receivedByPartnerProject, payment.project_id, findPartnerId(payment.received_by), amount);
     });
     // Costs = expenses + rental payments + rental advances + contract payments + interest + borrowing charges
     (exps || []).forEach(e => {
       const pid = e.project_id || "";
-      costsByProject[pid] = (costsByProject[pid] || 0) + Number(e.amount || 0);
-      addPartnerProject(paidByPartnerProject, e.project_id, e.paid_by_partner_id, Number(e.amount || 0));
+      const amount = Number(e.amount || 0);
+      costsByProject[pid] = (costsByProject[pid] || 0) + amount;
+      addProject(cashOutByProject, e.project_id, amount);
+      addPartnerProject(paidByPartnerProject, e.project_id, e.paid_by_partner_id, amount);
     });
     (rentPays || []).forEach((r: any) => {
       const pid = rentalProjectMap[r.rental_id] || "";
-      costsByProject[pid] = (costsByProject[pid] || 0) + Number(r.amount || 0);
-      addPartnerProject(paidByPartnerProject, pid, r.paid_by_partner_id, Number(r.amount || 0));
+      const amount = Number(r.amount || 0);
+      costsByProject[pid] = (costsByProject[pid] || 0) + amount;
+      addProject(cashOutByProject, pid, amount);
+      addPartnerProject(paidByPartnerProject, pid, r.paid_by_partner_id, amount);
     });
     (eqRent || []).forEach((r: any) => {
       const pid = r.project_id || "";
-      costsByProject[pid] = (costsByProject[pid] || 0) + Number(r.advance_paid || 0);
-      addPartnerProject(paidByPartnerProject, pid, r.paid_by_partner_id, Number(r.advance_paid || 0));
+      const amount = Number(r.advance_paid || 0);
+      costsByProject[pid] = (costsByProject[pid] || 0) + amount;
+      addProject(cashOutByProject, pid, amount);
+      addPartnerProject(paidByPartnerProject, pid, r.paid_by_partner_id, amount);
     });
     (conPays || []).forEach((c: any) => {
       const pid = contractProjectMap[c.contract_id] || "";
