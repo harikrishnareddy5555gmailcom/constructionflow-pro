@@ -265,7 +265,7 @@ export default function PartnerCapitalPage() {
 
       // Per-capital actual investment = every partner-attributed rupee paid into/for the project.
       // This is intentionally separate from final profit share %, which is used only after completion.
-      const totalInvested = directCapitalContributed + totalExpensesPaid + totalRentals + totalContractPaid + totalRepaid;
+      const totalInvested = directCapitalContributed + totalExpensesPaid + totalRentals + totalContractPaid + totalRepaid + totalCharges;
 
       // Capital balance (traditional: invested - withdrawn - returned)
       const capitalBalance = totalInvested - totalWithdrawn - totalReturned;
