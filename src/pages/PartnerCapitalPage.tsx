@@ -848,7 +848,7 @@ export default function PartnerCapitalPage() {
                         <ArrowDownLeft className="w-3 h-3" /> Money Received (In)
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                        {row.totalInvested > 0 && (
+                        {row.directCapitalContributed > 0 && (
                           <div className="bg-primary/5 rounded-lg p-2 text-center">
                             <p className="text-muted-foreground">Direct Capital</p>
                             <p className="font-bold text-primary">{fmt(row.directCapitalContributed)}</p>
@@ -879,6 +879,11 @@ export default function PartnerCapitalPage() {
                         )}
                       </div>
                       <p className="text-xs font-medium text-right mt-1">Total In: {fmt(row.totalMoneyIn)}</p>
+                    </div>
+
+                    <div className="rounded-lg bg-muted/50 p-3 text-sm flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">Per-capital actual invested</span>
+                      <span className="font-bold text-primary">{fmt(row.totalInvested)}</span>
                     </div>
 
                     {/* Money OUT */}
