@@ -166,9 +166,11 @@ export default function ProfitSharingPage() {
       const revenue = revenueByProject[s.project_id] || 0;
       const costs = costsByProject[s.project_id] || 0;
       const profit = revenue - costs;
+      const finalCashPool = (cashInByProject[s.project_id] || 0) - (cashOutByProject[s.project_id] || 0);
       const actualPaid = paidByPartnerProject[`${s.project_id}::${s.partner_id}`] || 0;
       const actualReceived = receivedByPartnerProject[`${s.project_id}::${s.partner_id}`] || 0;
       const shareAmount = Math.round(profit * (s.share_percent / 100));
+      const finalSettlement = Math.round(finalCashPool * (s.share_percent / 100));
       return {
         ...s,
         projectName: project?.name || "—",
@@ -179,6 +181,7 @@ export default function ProfitSharingPage() {
         actualPaidDisplay: fmt(actualPaid),
         actualReceivedDisplay: fmt(actualReceived),
         netCashDisplay: fmt(actualReceived - actualPaid),
+        finalSettlementDisplay: fmt(finalSettlement),
         profitDisplay: fmt(shareAmount),
         projectProfit: fmt(profit),
       };
@@ -530,7 +533,8 @@ export default function ProfitSharingPage() {
             { key: "actualPaidDisplay", label: "Actually Paid" },
             { key: "actualReceivedDisplay", label: "Actually Received" },
             { key: "netCashDisplay", label: "Net Cash" },
-            { key: "profitDisplay", label: "Profit Share Only" },
+            { key: "profitDisplay", label: "Profit/Loss by %" },
+            { key: "finalSettlementDisplay", label: "Final Cash by %" },
             ...(canAdmin ? [{
               key: "actions" as const,
               label: "Actions",
