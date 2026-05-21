@@ -129,24 +129,32 @@ export default function ProfitSharingPage() {
     });
     (conPays || []).forEach((c: any) => {
       const pid = contractProjectMap[c.contract_id] || "";
-      costsByProject[pid] = (costsByProject[pid] || 0) + Number(c.amount || 0);
-      addPartnerProject(paidByPartnerProject, pid, c.paid_by_partner_id, Number(c.amount || 0));
+      const amount = Number(c.amount || 0);
+      costsByProject[pid] = (costsByProject[pid] || 0) + amount;
+      addProject(cashOutByProject, pid, amount);
+      addPartnerProject(paidByPartnerProject, pid, c.paid_by_partner_id, amount);
     });
     (interest || []).forEach((i: any) => {
       const pid = i.project_id || "";
-      costsByProject[pid] = (costsByProject[pid] || 0) + Number(i.amount || 0);
+      const amount = Number(i.amount || 0);
+      costsByProject[pid] = (costsByProject[pid] || 0) + amount;
+      addProject(cashOutByProject, pid, amount);
     });
     (borr || []).forEach((b: any) => {
       const pid = b.project_id || "";
       const charges = Number(b.processing_fee || 0) + Number(b.bank_charges || 0) + Number(b.penalty_charges || 0);
+      const netBorrowed = Number(b.borrowed_amount || 0) - charges;
       costsByProject[pid] = (costsByProject[pid] || 0) + charges;
-      const partner = (p || []).find((pa: any) => pa.name === b.borrowed_by);
-      addPartnerProject(receivedByPartnerProject, pid, partner?.id, Number(b.borrowed_amount || 0) - charges);
-      addPartnerProject(paidByPartnerProject, pid, partner?.id, charges);
+      addProject(cashInByProject, pid, netBorrowed);
+      addProject(cashOutByProject, pid, charges);
+      const partnerId = findPartnerId(b.borrowed_by);
+      addPartnerProject(receivedByPartnerProject, pid, partnerId, netBorrowed);
+      addPartnerProject(paidByPartnerProject, pid, partnerId, charges);
     });
     (repays || []).forEach((r: any) => {
-      const partner = (p || []).find((pa: any) => pa.name === r.borrowings?.borrowed_by);
-      addPartnerProject(paidByPartnerProject, r.borrowings?.project_id, partner?.id, Number(r.amount || 0));
+      const amount = Number(r.amount || 0);
+      addProject(cashOutByProject, r.borrowings?.project_id, amount);
+      addPartnerProject(paidByPartnerProject, r.borrowings?.project_id, findPartnerId(r.borrowings?.borrowed_by), amount);
     });
     (capital || []).forEach((c: any) => {
       addPartnerProject(paidByPartnerProject, c.project_id, c.partner_id, Number(c.amount || 0));
