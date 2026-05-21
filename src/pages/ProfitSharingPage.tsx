@@ -65,7 +65,7 @@ export default function ProfitSharingPage() {
       supabase.from("contract_payments").select("amount, paid_by_partner_id, contract_id"),
       supabase.from("work_contracts").select("id, project_id"),
       supabase.from("borrowings").select("id, project_id, borrowed_amount, processing_fee, bank_charges, penalty_charges, borrowed_by"),
-      supabase.from("repayments").select("amount, borrowing_id, borrowings!inner(project_id, borrowed_by)"),
+      supabase.from("repayments").select("amount, borrowing_id"),
       supabase.from("interest_entries").select("project_id, amount"),
       supabase.from("capital_contributions" as any).select("project_id, partner_id, amount"),
     ]);
@@ -75,6 +75,7 @@ export default function ProfitSharingPage() {
 
     const rentalProjectMap = Object.fromEntries((eqRent || []).map((r: any) => [r.id, r.project_id]));
     const contractProjectMap = Object.fromEntries((workContracts || []).map((c: any) => [c.id, c.project_id]));
+    const borrowingMap = Object.fromEntries((borr || []).map((b: any) => [b.id, b]));
     const revenueByProject: Record<string, number> = {};
     const costsByProject: Record<string, number> = {};
     const paidByPartnerProject: Record<string, number> = {};
@@ -153,8 +154,9 @@ export default function ProfitSharingPage() {
     });
     (repays || []).forEach((r: any) => {
       const amount = Number(r.amount || 0);
-      addProject(cashOutByProject, r.borrowings?.project_id, amount);
-      addPartnerProject(paidByPartnerProject, r.borrowings?.project_id, findPartnerId(r.borrowings?.borrowed_by), amount);
+      const borrowing = borrowingMap[r.borrowing_id];
+      addProject(cashOutByProject, borrowing?.project_id, amount);
+      addPartnerProject(paidByPartnerProject, borrowing?.project_id, findPartnerId(borrowing?.borrowed_by), amount);
     });
     (capital || []).forEach((c: any) => {
       addPartnerProject(paidByPartnerProject, c.project_id, c.partner_id, Number(c.amount || 0));
