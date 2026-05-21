@@ -562,6 +562,7 @@ export default function PartnerCapitalPage() {
   const summaryRows = partnerSummaries.map(p => ({
     ...p,
     investedDisplay: fmt(p.totalInvested),
+    directCapitalDisplay: fmt(p.directCapitalContributed),
     borrowedDisplay: fmt(p.totalBorrowed),
     expensesDisplay: fmt(p.totalExpensesPaid),
     repaidDisplay: fmt(p.totalRepaid),
@@ -809,7 +810,7 @@ export default function PartnerCapitalPage() {
 
       {/* Summary Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Total Capital" value={fmt(totalCapital)} icon={Wallet} />
+        <StatCard title="Per-Capital Invested" value={fmt(totalCapital)} icon={Wallet} />
         <StatCard title="Total Withdrawn" value={fmt(totalWithdrawnAll)} icon={ArrowUpRight} />
         <StatCard title="Capital Balance" value={fmt(totalBalance)} icon={Landmark} />
         <StatCard title="Net Holding" value={fmt(totalNetHolding)} icon={DollarSign} />
@@ -821,7 +822,7 @@ export default function PartnerCapitalPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Financial Summary</CardTitle>
           <p className="text-xs text-muted-foreground mt-1">
-            Net Holding = Money In − Money Out. Shows exactly who received, spent, borrowed, and repaid.
+            Per-capital invested = direct capital + expenses + rentals + contract payments + loan repayments paid by each partner.
           </p>
         </CardHeader>
         <CardContent>
@@ -849,8 +850,8 @@ export default function PartnerCapitalPage() {
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                         {row.totalInvested > 0 && (
                           <div className="bg-primary/5 rounded-lg p-2 text-center">
-                            <p className="text-muted-foreground">Capital Invested</p>
-                            <p className="font-bold text-primary">{fmt(row.totalInvested)}</p>
+                            <p className="text-muted-foreground">Direct Capital</p>
+                            <p className="font-bold text-primary">{fmt(row.directCapitalContributed)}</p>
                           </div>
                         )}
                         {row.grossBorrowed > 0 && (
