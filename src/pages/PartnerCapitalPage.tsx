@@ -90,7 +90,7 @@ export default function PartnerCapitalPage() {
       supabase.from("profit_shares").select("*"),
       supabase.from("ledger_entries").select("*").order("date", { ascending: true }),
       supabase.from("borrowings").select("*"),
-      supabase.from("repayments").select("*, borrowings!inner(borrowed_by)"),
+      supabase.from("repayments").select("*"),
       supabase.from("expenses").select("*"),
       supabase.from("rental_payments").select("*"),
       supabase.from("equipment_rentals").select("*"),
@@ -174,8 +174,8 @@ export default function PartnerCapitalPage() {
     const partnerMap = Object.fromEntries(partners.map(p => [p.id, p.name]));
 
     return partners.map(partner => {
-      // Capital contributions
-      const totalInvested = contributions
+      // Direct capital entered from Partner Capital page
+      const directCapitalContributed = contributions
         .filter((c: any) => c.partner_id === partner.id)
         .reduce((sum: number, c: any) => sum + Number(c.amount || 0), 0);
 
@@ -189,9 +189,9 @@ export default function PartnerCapitalPage() {
 
       // Borrowings by this partner (net received = borrowed - charges)
       const partnerBorrowings = borrowings.filter((b: any) => b.borrowed_by === partner.name);
-      const grossBorrowed = partnerBorrowings.reduce((s: number, b: any) => s + (b.borrowed_amount || 0), 0);
+      const grossBorrowed = partnerBorrowings.reduce((s: number, b: any) => s + Number(b.borrowed_amount || 0), 0);
       const totalCharges = partnerBorrowings.reduce((s: number, b: any) => {
-        return s + (b.processing_fee || 0) + (b.bank_charges || 0) + (b.penalty_charges || 0);
+        return s + Number(b.processing_fee || 0) + Number(b.bank_charges || 0) + Number(b.penalty_charges || 0);
       }, 0);
       const netBorrowed = grossBorrowed - totalCharges;
 
@@ -257,11 +257,15 @@ export default function PartnerCapitalPage() {
       const totalRentals = totalRentalPaid + totalRentalAdvance;
 
       // Total money in for this partner
-      const totalMoneyIn = totalInvested + netBorrowed + transfersReceived + totalClientReceived;
+      const totalMoneyIn = directCapitalContributed + netBorrowed + transfersReceived + totalClientReceived;
       // Total money out for this partner
       const totalMoneyOut = totalWithdrawn + totalReturned + totalRepaid + totalExpensesPaid + totalRentals + totalContractPaid + transfersSent;
       // Net holding = what the partner currently holds in hand
       const netHolding = totalMoneyIn - totalMoneyOut;
+
+      // Per-capital actual investment = every partner-attributed rupee paid into/for the project.
+      // This is intentionally separate from final profit share %, which is used only after completion.
+      const totalInvested = directCapitalContributed + totalExpensesPaid + totalRentals + totalContractPaid + totalRepaid + totalCharges;
 
       // Capital balance (traditional: invested - withdrawn - returned)
       const capitalBalance = totalInvested - totalWithdrawn - totalReturned;
@@ -271,6 +275,7 @@ export default function PartnerCapitalPage() {
         name: partner.name,
         phone: partner.phone || "—",
         email: partner.email || "—",
+        directCapitalContributed,
         totalInvested,
         totalWithdrawn,
         totalReturned,
@@ -557,6 +562,7 @@ export default function PartnerCapitalPage() {
   const summaryRows = partnerSummaries.map(p => ({
     ...p,
     investedDisplay: fmt(p.totalInvested),
+    directCapitalDisplay: fmt(p.directCapitalContributed),
     borrowedDisplay: fmt(p.totalBorrowed),
     expensesDisplay: fmt(p.totalExpensesPaid),
     repaidDisplay: fmt(p.totalRepaid),
@@ -804,7 +810,7 @@ export default function PartnerCapitalPage() {
 
       {/* Summary Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Total Capital" value={fmt(totalCapital)} icon={Wallet} />
+        <StatCard title="Per-Capital Invested" value={fmt(totalCapital)} icon={Wallet} />
         <StatCard title="Total Withdrawn" value={fmt(totalWithdrawnAll)} icon={ArrowUpRight} />
         <StatCard title="Capital Balance" value={fmt(totalBalance)} icon={Landmark} />
         <StatCard title="Net Holding" value={fmt(totalNetHolding)} icon={DollarSign} />
@@ -816,7 +822,7 @@ export default function PartnerCapitalPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2"><Users className="w-4 h-4" /> Partner Financial Summary</CardTitle>
           <p className="text-xs text-muted-foreground mt-1">
-            Net Holding = Money In − Money Out. Shows exactly who received, spent, borrowed, and repaid.
+            Per-capital invested = direct capital + expenses + rentals + contract payments + loan repayments paid by each partner.
           </p>
         </CardHeader>
         <CardContent>
@@ -842,10 +848,10 @@ export default function PartnerCapitalPage() {
                         <ArrowDownLeft className="w-3 h-3" /> Money Received (In)
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                        {row.totalInvested > 0 && (
+                        {row.directCapitalContributed > 0 && (
                           <div className="bg-primary/5 rounded-lg p-2 text-center">
-                            <p className="text-muted-foreground">Capital Invested</p>
-                            <p className="font-bold text-primary">{fmt(row.totalInvested)}</p>
+                            <p className="text-muted-foreground">Direct Capital</p>
+                            <p className="font-bold text-primary">{fmt(row.directCapitalContributed)}</p>
                           </div>
                         )}
                         {row.grossBorrowed > 0 && (
@@ -873,6 +879,11 @@ export default function PartnerCapitalPage() {
                         )}
                       </div>
                       <p className="text-xs font-medium text-right mt-1">Total In: {fmt(row.totalMoneyIn)}</p>
+                    </div>
+
+                    <div className="rounded-lg bg-muted/50 p-3 text-sm flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">Per-capital actual invested</span>
+                      <span className="font-bold text-primary">{fmt(row.totalInvested)}</span>
                     </div>
 
                     {/* Money OUT */}
