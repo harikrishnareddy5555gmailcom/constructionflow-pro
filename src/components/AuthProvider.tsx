@@ -87,18 +87,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
-      setLoading(false);
 
       if (session?.user) {
-        setTimeout(() => {
-          fetchRole(session.user.id);
-          fetchAccess(session.user.id);
-          fetchProfile(session.user.id);
+        setLoading(true);
+        setTimeout(async () => {
+          await fetchRole(session.user.id);
+          await Promise.all([fetchAccess(session.user.id), fetchProfile(session.user.id)]);
+          setLoading(false);
         }, 0);
       } else {
         setRole("supervisor");
         setAccessibleProjects([]);
         setProfileName("");
+        setLoading(false);
       }
 
       if (event === "SIGNED_OUT") {
@@ -106,19 +107,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        fetchRole(session.user.id);
-        fetchAccess(session.user.id);
-        fetchProfile(session.user.id);
+        await fetchRole(session.user.id);
+        await Promise.all([fetchAccess(session.user.id), fetchProfile(session.user.id)]);
       }
       setLoading(false);
     });
 
     return () => subscription.unsubscribe();
   }, [navigate]);
+
 
   useEffect(() => {
     if (!loading && !session && location.pathname !== "/login") {
