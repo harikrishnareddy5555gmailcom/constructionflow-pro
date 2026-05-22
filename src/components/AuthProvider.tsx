@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import type { User, Session } from "@supabase/supabase-js";
@@ -46,18 +46,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AppRole>("supervisor");
   const [profileName, setProfileName] = useState("");
   const [accessibleProjects, setAccessibleProjects] = useState<string[]>([]);
+  const loadSequence = useRef(0);
   const navigate = useNavigate();
   const location = useLocation();
 
   const fetchRole = async (userId: string) => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("user_roles")
       .select("role")
       .eq("user_id", userId)
       .single();
-    const r = (data?.role as AppRole) || "supervisor";
-    setRole(r);
-    return r;
+    if (error) console.error("Unable to load user role", error);
+    return (data?.role as AppRole) || "supervisor";
   };
 
   const fetchProfile = async (userId: string) => {
@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select("full_name")
       .eq("id", userId)
       .single();
-    if (data?.full_name) setProfileName(data.full_name);
+    return data?.full_name || "";
   };
 
   const fetchAccess = async (userId: string) => {
@@ -74,48 +74,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from("project_access")
       .select("project_id")
       .eq("user_id", userId);
-    setAccessibleProjects((data || []).map(d => d.project_id));
+    return (data || []).map(d => d.project_id);
   };
 
   const refreshAccess = async () => {
     if (user) {
-      await fetchAccess(user.id);
+      setAccessibleProjects(await fetchAccess(user.id));
     }
+  };
+
+  const applySession = async (nextSession: Session | null) => {
+    const sequence = ++loadSequence.current;
+    setLoading(true);
+    setSession(nextSession);
+    setUser(nextSession?.user ?? null);
+
+    if (!nextSession?.user) {
+      setRole("supervisor");
+      setAccessibleProjects([]);
+      setProfileName("");
+      if (sequence === loadSequence.current) setLoading(false);
+      return;
+    }
+
+    const [nextRole, nextAccess, nextProfileName] = await Promise.all([
+      fetchRole(nextSession.user.id),
+      fetchAccess(nextSession.user.id),
+      fetchProfile(nextSession.user.id),
+    ]);
+
+    if (sequence !== loadSequence.current) return;
+    setRole(nextRole);
+    setAccessibleProjects(nextAccess);
+    setProfileName(nextProfileName);
+    setLoading(false);
   };
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-
-      if (session?.user) {
-        setLoading(true);
-        setTimeout(async () => {
-          await fetchRole(session.user.id);
-          await Promise.all([fetchAccess(session.user.id), fetchProfile(session.user.id)]);
-          setLoading(false);
-        }, 0);
-      } else {
-        setRole("supervisor");
-        setAccessibleProjects([]);
-        setProfileName("");
-        setLoading(false);
-      }
+      void applySession(session);
 
       if (event === "SIGNED_OUT") {
         navigate("/login");
       }
     });
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        await fetchRole(session.user.id);
-        await Promise.all([fetchAccess(session.user.id), fetchProfile(session.user.id)]);
-      }
-      setLoading(false);
-    });
+    supabase.auth.getSession().then(({ data: { session } }) => applySession(session));
 
     return () => subscription.unsubscribe();
   }, [navigate]);
