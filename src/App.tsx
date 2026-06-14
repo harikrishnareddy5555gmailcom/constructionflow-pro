@@ -30,6 +30,7 @@ import ActivityLogPage from "./pages/ActivityLogPage";
 import SettingsPage from "./pages/SettingsPage";
 import ContractsPage from "./pages/ContractsPage";
 import InstallPage from "./pages/InstallPage";
+import AIAssistantPage from "./pages/AIAssistantPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
