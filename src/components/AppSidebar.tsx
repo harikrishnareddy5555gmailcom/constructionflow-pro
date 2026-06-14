@@ -20,6 +20,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, roles: ["admin"] },
+  { label: "AI Assistant", path: "/ai-assistant", icon: Sparkles, roles: ["admin"] },
   { label: "Projects", path: "/projects", icon: FolderKanban },
   { label: "Work Logs", path: "/work-logs", icon: ClipboardList },
   { label: "Expenses", path: "/expenses", icon: Receipt, roles: ["admin"] },
