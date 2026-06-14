@@ -30,6 +30,7 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      {role === "admin" && <AIAssistant />}
     </div>
   );
 }
