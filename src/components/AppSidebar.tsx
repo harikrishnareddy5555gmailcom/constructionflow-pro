@@ -4,7 +4,7 @@ import {
   LayoutDashboard, FolderKanban, ClipboardList, Receipt,
   Landmark, FileText, CreditCard, ShieldCheck, Users2,
   HardHat, TrendingUp, Settings, Activity, Lock, Menu, X,
-  Building2, PieChart, LogOut, Wallet, Send
+  Building2, PieChart, LogOut, Wallet, Send, Sparkles
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type AppRole } from "@/components/AuthProvider";
@@ -20,6 +20,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, roles: ["admin"] },
+  { label: "AI Assistant", path: "/ai-assistant", icon: Sparkles, roles: ["admin"] },
   { label: "Projects", path: "/projects", icon: FolderKanban },
   { label: "Work Logs", path: "/work-logs", icon: ClipboardList },
   { label: "Expenses", path: "/expenses", icon: Receipt, roles: ["admin"] },
