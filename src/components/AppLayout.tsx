@@ -2,6 +2,7 @@ import { Outlet } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
 import { useAuth } from "./AuthProvider";
 import { NotificationBell } from "./NotificationBell";
+import { AIAssistant } from "./AIAssistant";
 import { Loader2 } from "lucide-react";
 
 export function AppLayout() {
