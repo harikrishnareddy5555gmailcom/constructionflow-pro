@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sparkles, Send, Mic, MicOff, Loader2, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -34,13 +35,26 @@ export function AIAssistant({ variant = "floating" }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [messages, setMessages] = useState<ChatMsg[]>([
-    { role: "assistant", content: "Hi! Tell me an expense, transfer, borrowing, or work log to record. E.g. 'Ramesh paid 5000 for cement on project Anand'. You can also ask questions." },
+    { role: "assistant", content: "Hi! Record expenses, transfers, borrowings, or work logs — or ask 'How much spent on labour?', 'Total borrowed from SBI?', 'Who paid most this month?'. Examples:\n• Ramesh paid 5000 for cement on Anand project\n• Sudheer transferred 10000 to Ramesh for labour\n• Took 2 lakh personal loan from SBI" },
   ]);
   const [listening, setListening] = useState(false);
   const recogRef = useRef<any>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    (async () => {
+      const [{ data: pa }, { data: pr }] = await Promise.all([
+        supabase.from("partners").select("id, name"),
+        supabase.from("projects").select("id, name").order("name"),
+      ]);
+      setPartners(pa || []);
+      setProjects(pr || []);
+    })();
+  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -58,9 +72,29 @@ export function AIAssistant({ variant = "floating" }: Props) {
     setInput("");
     setLoading(true);
 
+    // Collect still-pending (not saved/cancelled) proposals so AI can amend with follow-up info
+    const pendingProposals: any[] = [];
+    for (const m of messages) {
+      if (m.role === "assistant" && m.proposals) {
+        for (const p of m.proposals) {
+          if (!p.status || p.status === "pending") {
+            pendingProposals.push({ type: p.type, summary: p.summary, data: p.data, missing: p.missing });
+          }
+        }
+      }
+    }
+
     try {
+      // Send messages including proposal context inlined into assistant text for memory
+      const wireMessages = history.map(m => {
+        if (m.role === "assistant" && m.proposals && m.proposals.length > 0) {
+          return { role: m.role, content: `${m.content}\n[proposals: ${JSON.stringify(m.proposals.map(p => ({ type: p.type, data: p.data, missing: p.missing, status: p.status })))}]` };
+        }
+        return { role: m.role, content: m.content };
+      });
+
       const { data, error } = await supabase.functions.invoke("ai-assistant", {
-        body: { messages: history.map(m => ({ role: m.role, content: m.content })) },
+        body: { messages: wireMessages, pendingProposals },
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -82,14 +116,29 @@ export function AIAssistant({ variant = "floating" }: Props) {
     }));
   };
 
+  const patchProposalData = (msgIdx: number, propIdx: number, dataPatch: any) => {
+    setMessages(ms => ms.map((m, i) => {
+      if (i !== msgIdx || !m.proposals) return m;
+      return {
+        ...m, proposals: m.proposals.map((p, j) => {
+          if (j !== propIdx) return p;
+          const newData = { ...p.data, ...dataPatch };
+          const newMissing = (p.missing || []).filter(f => !(f in dataPatch) || !dataPatch[f]);
+          return { ...p, data: newData, missing: newMissing };
+        }),
+      };
+    }));
+  };
+
   const confirmProposal = async (msgIdx: number, propIdx: number, p: Proposal) => {
     if (p.missing && p.missing.length > 0) {
-      toast.error(`Please provide: ${p.missing.join(", ")} (tell me in chat)`);
+      toast.error(`Missing: ${p.missing.join(", ")}. Pick below or tell me in chat.`);
       return;
     }
     const addedBy = profileName || "AI Assistant";
     try {
       if (p.type === "expense") {
+        if (!p.data.paid_by_partner_id) { toast.error("Select who paid"); return; }
         const { data, error } = await supabase.from("expenses").insert({
           amount: Number(p.data.amount),
           description: p.data.description || null,
@@ -104,7 +153,8 @@ export function AIAssistant({ variant = "floating" }: Props) {
         toast.success("Expense saved");
       } else if (p.type === "borrowing") {
         const { data, error } = await supabase.from("borrowings").insert({
-          type: p.data.type, lender: p.data.lender,
+          type: p.data.type || "loan",
+          lender: p.data.lender,
           borrowed_amount: Number(p.data.borrowed_amount),
           borrow_date: p.data.borrow_date || new Date().toISOString().split("T")[0],
           project_id: p.data.project_id || null,
@@ -116,10 +166,12 @@ export function AIAssistant({ variant = "floating" }: Props) {
         toast.success("Borrowing saved");
       } else if (p.type === "money_transfer") {
         const { data, error } = await supabase.from("money_transfers").insert({
-          from_person: p.data.from_person, to_person: p.data.to_person,
+          from_person: p.data.from_person,
+          to_person: p.data.to_person,
           amount: Number(p.data.amount),
           date: p.data.date || new Date().toISOString().split("T")[0],
           purpose: p.data.purpose || "Transfer",
+          transfer_type: p.data.transfer_type || "person_to_person",
           project_id: p.data.project_id || null,
           added_by: addedBy,
         }).select().single();
@@ -127,6 +179,7 @@ export function AIAssistant({ variant = "floating" }: Props) {
         await postLedger(transferLedger(data as any));
         toast.success("Transfer saved");
       } else if (p.type === "work_log") {
+        if (!p.data.project_id) { toast.error("Select project"); return; }
         const { error } = await supabase.from("work_logs").insert({
           project_id: p.data.project_id,
           date: p.data.date || new Date().toISOString().split("T")[0],
@@ -156,6 +209,29 @@ export function AIAssistant({ variant = "floating" }: Props) {
     r.start();
   };
 
+  const renderInlineFixers = (msgIdx: number, propIdx: number, p: Proposal) => {
+    if (p.status && p.status !== "pending") return null;
+    const needsPartner = p.type === "expense" && !p.data.paid_by_partner_id;
+    const needsProject = (p.type === "expense" || p.type === "work_log" || p.type === "money_transfer" || p.type === "borrowing") && !p.data.project_id;
+    if (!needsPartner && !needsProject) return null;
+    return (
+      <div className="flex flex-wrap gap-2 pt-1">
+        {needsPartner && (
+          <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { paid_by_partner_id: v })}>
+            <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Who paid?" /></SelectTrigger>
+            <SelectContent>{partners.map(pa => <SelectItem key={pa.id} value={pa.id}>{pa.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {needsProject && (
+          <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { project_id: v })}>
+            <SelectTrigger className="h-7 text-xs w-44"><SelectValue placeholder={p.type === "work_log" ? "Project (required)" : "Project (optional)"} /></SelectTrigger>
+            <SelectContent>{projects.map(pr => <SelectItem key={pr.id} value={pr.id}>{pr.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+      </div>
+    );
+  };
+
   const ChatUI = (
     <div className="flex flex-col h-full">
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
@@ -176,6 +252,7 @@ export function AIAssistant({ variant = "floating" }: Props) {
                       <div className="text-[11px] text-warning">Missing: {p.missing.join(", ")}</div>
                     )}
                     <pre className="text-[10px] bg-muted/50 rounded p-2 overflow-auto max-h-32">{JSON.stringify(p.data, null, 2)}</pre>
+                    {renderInlineFixers(i, j, p)}
                     {p.status === "saved" ? (
                       <div className="text-xs text-green-600 flex items-center gap-1"><Check className="w-3 h-3" /> Saved</div>
                     ) : p.status === "cancelled" ? (
