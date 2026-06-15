@@ -1,4 +1,4 @@
-// AI Assistant: turns natural language into structured proposals for the app to confirm.
+// AI Assistant: turns natural language into structured proposals + answers analytics questions.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -20,14 +20,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { messages } = await req.json();
+    const { messages, pendingProposals } = await req.json();
     if (!Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: 'messages required' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    // Load reference data so AI can resolve names -> IDs and answer questions
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
     const [{ data: partners }, { data: projects }, { data: vendors }] = await Promise.all([
       admin.from('partners').select('id, name'),
@@ -35,56 +34,104 @@ Deno.serve(async (req) => {
       admin.from('vendors').select('id, name'),
     ]);
 
-    // Recent totals for Q&A context (last 90 days)
-    const since = new Date(Date.now() - 90 * 86400000).toISOString().split('T')[0];
-    const [{ data: recentExpenses }, { data: recentBorrowings }, { data: recentTransfers }] = await Promise.all([
+    // Analytics window: last 180 days
+    const since = new Date(Date.now() - 180 * 86400000).toISOString().split('T')[0];
+    const [
+      { data: recentExpenses },
+      { data: recentBorrowings },
+      { data: recentTransfers },
+      { data: recentRepayments },
+    ] = await Promise.all([
       admin.from('expenses').select('amount, date, category, description, paid_by_partner_id, project_id').gte('date', since),
-      admin.from('borrowings').select('borrowed_amount, lender, type, borrow_date, project_id').gte('borrow_date', since),
-      admin.from('money_transfers').select('amount, from_person, to_person, date, purpose').gte('date', since),
+      admin.from('borrowings').select('borrowed_amount, lender, type, borrow_date, project_id, borrowed_by'),
+      admin.from('money_transfers').select('amount, from_person, to_person, date, purpose, project_id').gte('date', since),
+      admin.from('repayments').select('amount, date'),
     ]);
+
+    // Aggregations
+    const sum = (arr: any[], key: string) => arr.reduce((s, r) => s + Number(r[key] || 0), 0);
+    const groupSum = (arr: any[], keyField: string, valField: string) => {
+      const out: Record<string, number> = {};
+      for (const r of arr) {
+        const k = r[keyField] ?? 'unknown';
+        out[k] = (out[k] || 0) + Number(r[valField] || 0);
+      }
+      return out;
+    };
+
+    const partnerName = (id: string) => partners?.find(p => p.id === id)?.name || id;
+    const projectName = (id: string) => projects?.find(p => p.id === id)?.name || id;
+
+    const expensesByPartner = Object.fromEntries(
+      Object.entries(groupSum(recentExpenses || [], 'paid_by_partner_id', 'amount'))
+        .map(([k, v]) => [partnerName(k), v])
+    );
+    const expensesByProject = Object.fromEntries(
+      Object.entries(groupSum(recentExpenses || [], 'project_id', 'amount'))
+        .map(([k, v]) => [projectName(k), v])
+    );
+    const expensesByCategory = groupSum(recentExpenses || [], 'category', 'amount');
+    const borrowingsByLender = groupSum(recentBorrowings || [], 'lender', 'borrowed_amount');
 
     const today = new Date().toISOString().split('T')[0];
     const partnerList = (partners || []).map(p => `- ${p.name} (id:${p.id})`).join('\n');
     const projectList = (projects || []).map(p => `- ${p.name} [${p.status}] (id:${p.id})`).join('\n');
     const vendorList = (vendors || []).map(v => `- ${v.name} (id:${v.id})`).join('\n');
 
-    const system = `You are the AI assistant for SR CONSTRUCTIONS ERP. You help the user record expenses, borrowings, money transfers, and work logs by extracting structured data from natural language (English or Hindi). You also answer questions about money already recorded.
+    const analytics = {
+      window_days: 180,
+      total_expenses: sum(recentExpenses || [], 'amount'),
+      total_borrowings: sum(recentBorrowings || [], 'borrowed_amount'),
+      total_repayments: sum(recentRepayments || [], 'amount'),
+      total_transfers: sum(recentTransfers || [], 'amount'),
+      expenses_by_partner: expensesByPartner,
+      expenses_by_project: expensesByProject,
+      expenses_by_category: expensesByCategory,
+      borrowings_by_lender: borrowingsByLender,
+      outstanding_loans: (sum(recentBorrowings || [], 'borrowed_amount') - sum(recentRepayments || [], 'amount')),
+    };
+
+    const pendingBlock = pendingProposals && pendingProposals.length > 0
+      ? `\nPENDING (not yet saved) PROPOSALS from prior turn — when the user replies with missing info (e.g. just a project name, partner name, or amount), MERGE that info into THIS pending proposal and re-emit it (do NOT create a new duplicate proposal):\n${JSON.stringify(pendingProposals, null, 2)}\n`
+      : '';
+
+    const system = `You are the AI accountant for SR CONSTRUCTIONS ERP. Convert natural language (English / Hindi / Telugu mixed OK) into structured proposals AND answer analytical questions using the data below.
 
 TODAY: ${today}
 
-PARTNERS (use exact id):
+PARTNERS:
 ${partnerList || '(none)'}
 
-PROJECTS (use exact id):
+PROJECTS:
 ${projectList || '(none)'}
 
-VENDORS (use exact id):
+VENDORS:
 ${vendorList || '(none)'}
 
-RECENT DATA (last 90 days):
-- Expenses: ${(recentExpenses || []).length} records, total ₹${(recentExpenses || []).reduce((s: number, e: any) => s + Number(e.amount || 0), 0)}
-- Borrowings: ${(recentBorrowings || []).length} records, total ₹${(recentBorrowings || []).reduce((s: number, b: any) => s + Number(b.borrowed_amount || 0), 0)}
-- Transfers: ${(recentTransfers || []).length} records
-
-RECENT EXPENSES DETAIL:
-${JSON.stringify(recentExpenses?.slice(0, 50) || [])}
-
-RULES:
-1. ALWAYS respond ONLY in valid JSON matching this schema:
+ANALYTICS (last 180 days, use for ALL "how much / who spent / which project / totals" questions):
+${JSON.stringify(analytics, null, 2)}
+${pendingBlock}
+RESPONSE FORMAT — ALWAYS valid JSON:
 {
   "reply": "short conversational reply in user's language",
-  "proposals": [ { "type": "expense"|"borrowing"|"money_transfer"|"work_log", "summary": "human readable summary", "data": {...}, "missing": ["field1"] } ],
+  "proposals": [ { "type": "expense"|"borrowing"|"money_transfer"|"work_log", "summary": "human readable", "data": {...}, "missing": ["field"] } ],
   "ask": "optional clarifying question if info is missing"
 }
-2. For EXPENSE proposals data fields: { amount (number, required), description (string), category (Material/Labour/Vehicle/Equipment/Fuel/Food/Office/Other), date (YYYY-MM-DD, default today), paid_by_partner_id (REQUIRED - resolve from partner name), project_id (resolve from project name if mentioned) }
-3. For BORROWING data: { type ("loan"|"credit-card"|"personal"), lender, borrowed_amount, borrow_date, project_id?, borrowed_by (partner name) }
-4. For MONEY_TRANSFER data: { from_person (partner name), to_person (partner or vendor name), amount, date, purpose (Personal Use/Food/Refreshments/Material Purchase/Labour Payment/Vehicle/Transport/Repayment to Person/Transfer), project_id? }
-5. For WORK_LOG data: { project_id (REQUIRED), date, description, status ("Pending"|"Completed") }
-6. If user says "Ramesh paid 5000 for cement" → expense proposal with paid_by_partner_id=Ramesh's id. If project not mentioned, set "missing":["project_id"] and ask which project in "ask".
-7. If user asks a question (no action), put answer in "reply" and leave proposals empty.
-8. NEVER invent partner/project ids — only use ids listed above. If name doesn't match, ask user to clarify.
-9. Support multiple proposals if user lists multiple expenses in one message.
-10. Output ONLY the JSON object. No markdown, no code fences.`;
+
+PROPOSAL DATA SCHEMAS:
+- expense: { amount (number, REQUIRED), description, category (Material/Labour/Vehicle/Equipment/Fuel/Food/Office/Other), date (YYYY-MM-DD default today), paid_by_partner_id (REQUIRED, partner UUID), project_id (UUID if project mentioned) }
+- borrowing: { type ("loan"|"credit-card"|"personal"), lender (REQUIRED), borrowed_amount (REQUIRED), borrow_date (default today), project_id?, borrowed_by (partner name) }
+- money_transfer: { from_person (REQUIRED), to_person (REQUIRED), amount (REQUIRED), date (default today), purpose ("Personal Use"|"Food"|"Refreshments"|"Material Purchase"|"Labour Payment"|"Vehicle"|"Transport"|"Repayment to Person"|"Transfer"), transfer_type ("person_to_person"|"person_to_vendor"|"vendor_to_person"), project_id? }
+- work_log: { project_id (REQUIRED), date, description, status ("Pending"|"Completed") }
+
+CRITICAL RULES:
+1. NEVER invent UUIDs. Only use ids from the lists above. If a name is unclear or has multiple matches, ask in "ask".
+2. If user gives a follow-up like "Anand project" or "Ramesh" or "5000" referring to a previous pending proposal, MERGE into that pending proposal and re-emit it with updated data. DO NOT lose the original amount/category/etc.
+3. If REQUIRED fields are missing, list them in "missing" AND set a clear question in "ask".
+4. For ANALYTICAL questions ("how much spent", "who paid most", "outstanding loan", "expenses on project X", "by category"), DO NOT create proposals. Compute the answer from ANALYTICS above and put it in "reply" with concrete numbers (₹).
+5. Support multiple proposals in one message ("Ramesh paid 5000 for cement and Sudheer paid 2000 for food on Anand project" = 2 expense proposals).
+6. Detect intent: action verbs (paid, gave, transferred, borrowed, took loan, did work) = proposal. Question words (how much, total, who, which, why, kitna, kitne) = analytical reply.
+7. Output ONLY the JSON object. No markdown.`;
 
     const aiRes = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
@@ -110,10 +157,16 @@ RULES:
     }
 
     const aiJson = await aiRes.json();
+    const finish = aiJson.choices?.[0]?.finish_reason;
     const content = aiJson.choices?.[0]?.message?.content || '{}';
     let parsed: any;
     try { parsed = JSON.parse(content); }
-    catch { parsed = { reply: content, proposals: [] }; }
+    catch {
+      // try to salvage
+      const m = content.match(/\{[\s\S]*\}/);
+      parsed = m ? (() => { try { return JSON.parse(m[0]); } catch { return { reply: content, proposals: [] }; } })() : { reply: content, proposals: [] };
+    }
+    if (finish === 'length') parsed.reply = (parsed.reply || '') + '\n\n⚠️ Response was truncated.';
 
     return new Response(JSON.stringify(parsed), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
