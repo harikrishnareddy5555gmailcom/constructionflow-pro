@@ -275,24 +275,50 @@ export function AIAssistant({ variant = "floating" }: Props) {
 
   const renderInlineFixers = (msgIdx: number, propIdx: number, p: Proposal) => {
     if (p.status && p.status !== "pending") return null;
-    const needsPartner = p.type === "expense" && !p.data.paid_by_partner_id;
-    const needsProject = (p.type === "expense" || p.type === "work_log" || p.type === "money_transfer" || p.type === "borrowing") && !p.data.project_id;
-    if (!needsPartner && !needsProject) return null;
+    const needsPaidByPartner = p.type === "expense" && !p.data.paid_by_partner_id;
+    const needsFromPartner = p.type === "vendor_payment" && !p.data.from_partner_id;
+    const needsVendor = p.type === "vendor_payment" && !p.data.vendor_name;
+    const projectRequired = p.type === "work_log" || p.type === "client_bill" || p.type === "client_payment" || p.type === "retention_release";
+    const projectShown = !p.data.project_id;
+    const needsBill = p.type === "retention_release" && !p.data.bill_id;
+    if (!needsPaidByPartner && !needsFromPartner && !needsVendor && !projectShown && !needsBill) return null;
     return (
       <div className="flex flex-wrap gap-2 pt-1">
-        {needsPartner && (
+        {needsPaidByPartner && (
           <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { paid_by_partner_id: v })}>
             <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Who paid?" /></SelectTrigger>
             <SelectContent>{partners.map(pa => <SelectItem key={pa.id} value={pa.id}>{pa.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
-        {needsProject && (
+        {needsFromPartner && (
+          <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { from_partner_id: v })}>
+            <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Paid by partner" /></SelectTrigger>
+            <SelectContent>{partners.map(pa => <SelectItem key={pa.id} value={pa.id}>{pa.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {needsVendor && (
+          <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { vendor_name: v })}>
+            <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Vendor" /></SelectTrigger>
+            <SelectContent>{vendors.map(v => <SelectItem key={v.id} value={v.name}>{v.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {projectShown && (
           <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { project_id: v })}>
-            <SelectTrigger className="h-7 text-xs w-44"><SelectValue placeholder={p.type === "work_log" ? "Project (required)" : "Project (optional)"} /></SelectTrigger>
+            <SelectTrigger className="h-7 text-xs w-44"><SelectValue placeholder={projectRequired ? "Project (required)" : "Project (optional)"} /></SelectTrigger>
             <SelectContent>{projects.map(pr => <SelectItem key={pr.id} value={pr.id}>{pr.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
+        {needsBill && (
+          <Select onValueChange={(v) => {
+            const b = bills.find(x => x.id === v);
+            patchProposalData(msgIdx, propIdx, { bill_id: v, project_id: b?.project_id });
+          }}>
+            <SelectTrigger className="h-7 text-xs w-56"><SelectValue placeholder="Bill" /></SelectTrigger>
+            <SelectContent>{bills.map(b => <SelectItem key={b.id} value={b.id}>{b.bill_number} (₹{b.retention_amount})</SelectItem>)}</SelectContent>
+          </Select>
+        )}
       </div>
+
     );
   };
 
