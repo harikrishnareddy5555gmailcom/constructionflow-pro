@@ -42,8 +42,10 @@ export function AIAssistant({ variant = "floating" }: Props) {
   const [loading, setLoading] = useState(false);
   const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [bills, setBills] = useState<{ id: string; bill_number: string; project_id: string | null; retention_amount: number }[]>([]);
   const [messages, setMessages] = useState<ChatMsg[]>([
-    { role: "assistant", content: "Hi! Record expenses, transfers, borrowings, or work logs — or ask 'How much spent on labour?', 'Total borrowed from SBI?', 'Who paid most this month?'. Examples:\n• Ramesh paid 5000 for cement on Anand project\n• Sudheer transferred 10000 to Ramesh for labour\n• Took 2 lakh personal loan from SBI" },
+    { role: "assistant", content: "Hi! I can record expenses, vendor payments, transfers, borrowings, client bills, payments, retention releases, and work logs — or answer 'How much spent on labour?', 'Profit on Anand project?', 'Receivable outstanding?', 'Total paid to Sundaram Steel?'." },
   ]);
   const [listening, setListening] = useState(false);
   const recogRef = useRef<any>(null);
@@ -52,14 +54,19 @@ export function AIAssistant({ variant = "floating" }: Props) {
 
   useEffect(() => {
     (async () => {
-      const [{ data: pa }, { data: pr }] = await Promise.all([
+      const [{ data: pa }, { data: pr }, { data: vn }, { data: bl }] = await Promise.all([
         supabase.from("partners").select("id, name"),
         supabase.from("projects").select("id, name").order("name"),
+        supabase.from("vendors").select("id, name").order("name"),
+        supabase.from("bills").select("id, bill_number, project_id, retention_amount").gt("retention_amount", 0).order("date", { ascending: false }).limit(50),
       ]);
       setPartners(pa || []);
       setProjects(pr || []);
+      setVendors(vn || []);
+      setBills(bl || []);
     })();
   }, []);
+
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
