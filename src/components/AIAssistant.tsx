@@ -7,12 +7,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sparkles, Send, Mic, MicOff, Loader2, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { postLedger, expenseLedger, borrowingLedger, type LedgerEntry } from "@/lib/ledger";
+import { postLedger, expenseLedger, borrowingLedger, clientBillLedger, clientPaymentLedger, vendorPaymentLedger, retentionReleaseLedger, type LedgerEntry } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
+
+type ProposalType =
+  | "expense" | "borrowing" | "money_transfer" | "work_log"
+  | "vendor_payment" | "client_bill" | "client_payment" | "retention_release";
 
 type ChatMsg = { role: "user" | "assistant"; content: string; proposals?: Proposal[] };
 type Proposal = {
-  type: "expense" | "borrowing" | "money_transfer" | "work_log";
+  type: ProposalType;
   summary: string;
   data: any;
   missing?: string[];
@@ -27,6 +31,7 @@ function transferLedger(t: { id: string; date: string; project_id?: string | nul
     amount: t.amount, description: `${t.purpose}: ${t.from_person} → ${t.to_person}`,
   }];
 }
+
 
 interface Props { variant?: "floating" | "inline"; }
 
