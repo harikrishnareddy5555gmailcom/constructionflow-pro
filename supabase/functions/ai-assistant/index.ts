@@ -41,11 +41,21 @@ Deno.serve(async (req) => {
       { data: recentBorrowings },
       { data: recentTransfers },
       { data: recentRepayments },
+      { data: allBills },
+      { data: allPayments },
+      { data: retentionReleases },
+      { data: profitShares },
+      { data: capitalContribs },
     ] = await Promise.all([
       admin.from('expenses').select('amount, date, category, description, paid_by_partner_id, project_id').gte('date', since),
       admin.from('borrowings').select('borrowed_amount, lender, type, borrow_date, project_id, borrowed_by'),
-      admin.from('money_transfers').select('amount, from_person, to_person, date, purpose, project_id').gte('date', since),
+      admin.from('money_transfers').select('amount, from_person, to_person, date, purpose, transfer_type, project_id').gte('date', since),
       admin.from('repayments').select('amount, date'),
+      admin.from('bills').select('id, bill_number, project_id, date, amount, retention_amount, payable_amount, status'),
+      admin.from('payments').select('amount, date, project_id, bill_number, status'),
+      admin.from('ledger_entries').select('amount, project_id, reference_id, date').eq('transaction_type', 'Retention Release'),
+      admin.from('profit_shares').select('project_id, partner_id, share_percent'),
+      admin.from('capital_contributions').select('amount, partner_id, project_id'),
     ]);
 
     // Aggregations
@@ -73,22 +83,62 @@ Deno.serve(async (req) => {
     const expensesByCategory = groupSum(recentExpenses || [], 'category', 'amount');
     const borrowingsByLender = groupSum(recentBorrowings || [], 'lender', 'borrowed_amount');
 
+    // Vendor payments = money_transfers with transfer_type='person_to_vendor'
+    const vendorTransfers = (recentTransfers || []).filter((t: any) => t.transfer_type === 'person_to_vendor');
+    const paidByVendor = groupSum(vendorTransfers, 'to_person', 'amount');
+
+    // Client billing / receivables / retention
+    const totalBilled = sum(allBills || [], 'payable_amount');
+    const totalReceived = sum((allPayments || []).filter((p: any) => p.status !== 'Pending'), 'amount');
+    const totalRetentionHeld = sum(allBills || [], 'retention_amount');
+    const totalRetentionReleased = sum(retentionReleases || [], 'amount');
+    const retentionOutstanding = Math.max(0, totalRetentionHeld - totalRetentionReleased);
+    const receivableOutstanding = Math.max(0, totalBilled - totalReceived);
+
+    // Per-project revenue / expense / profit
+    const revenueByProject = Object.fromEntries(
+      Object.entries(groupSum(allBills || [], 'project_id', 'payable_amount')).map(([k, v]) => [projectName(k), v])
+    );
+    const profitByProject: Record<string, number> = {};
+    for (const proj of projects || []) {
+      const rev = (allBills || []).filter((b: any) => b.project_id === proj.id).reduce((s, b: any) => s + Number(b.payable_amount || 0), 0);
+      const exp = (recentExpenses || []).filter((e: any) => e.project_id === proj.id).reduce((s, e: any) => s + Number(e.amount || 0), 0);
+      profitByProject[proj.name] = rev - exp;
+    }
+
     const today = new Date().toISOString().split('T')[0];
     const partnerList = (partners || []).map(p => `- ${p.name} (id:${p.id})`).join('\n');
     const projectList = (projects || []).map(p => `- ${p.name} [${p.status}] (id:${p.id})`).join('\n');
     const vendorList = (vendors || []).map(v => `- ${v.name} (id:${v.id})`).join('\n');
+    const billList = (allBills || []).slice(0, 30).map((b: any) =>
+      `- ${b.bill_number} | project:${projectName(b.project_id)} | payable:₹${b.payable_amount} | retention:₹${b.retention_amount} | status:${b.status} | id:${b.id}`
+    ).join('\n');
 
     const analytics = {
       window_days: 180,
       total_expenses: sum(recentExpenses || [], 'amount'),
       total_borrowings: sum(recentBorrowings || [], 'borrowed_amount'),
       total_repayments: sum(recentRepayments || [], 'amount'),
+      outstanding_loans: sum(recentBorrowings || [], 'borrowed_amount') - sum(recentRepayments || [], 'amount'),
       total_transfers: sum(recentTransfers || [], 'amount'),
       expenses_by_partner: expensesByPartner,
       expenses_by_project: expensesByProject,
       expenses_by_category: expensesByCategory,
       borrowings_by_lender: borrowingsByLender,
-      outstanding_loans: (sum(recentBorrowings || [], 'borrowed_amount') - sum(recentRepayments || [], 'amount')),
+      vendor_payments_total: sum(vendorTransfers, 'amount'),
+      paid_by_vendor: paidByVendor,
+      client_billing: {
+        total_billed: totalBilled,
+        total_received: totalReceived,
+        receivable_outstanding: receivableOutstanding,
+        retention_held: totalRetentionHeld,
+        retention_released: totalRetentionReleased,
+        retention_outstanding: retentionOutstanding,
+        revenue_by_project: revenueByProject,
+      },
+      profit_by_project: profitByProject,
+      partner_capital_total: sum(capitalContribs || [], 'amount'),
+      profit_shares_count: (profitShares || []).length,
     };
 
     const pendingBlock = pendingProposals && pendingProposals.length > 0
