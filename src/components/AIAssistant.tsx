@@ -7,12 +7,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sparkles, Send, Mic, MicOff, Loader2, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { postLedger, expenseLedger, borrowingLedger, type LedgerEntry } from "@/lib/ledger";
+import { postLedger, expenseLedger, borrowingLedger, clientBillLedger, clientPaymentLedger, vendorPaymentLedger, retentionReleaseLedger, type LedgerEntry } from "@/lib/ledger";
 import { useAuth } from "@/components/AuthProvider";
+
+type ProposalType =
+  | "expense" | "borrowing" | "money_transfer" | "work_log"
+  | "vendor_payment" | "client_bill" | "client_payment" | "retention_release";
 
 type ChatMsg = { role: "user" | "assistant"; content: string; proposals?: Proposal[] };
 type Proposal = {
-  type: "expense" | "borrowing" | "money_transfer" | "work_log";
+  type: ProposalType;
   summary: string;
   data: any;
   missing?: string[];
@@ -28,6 +32,7 @@ function transferLedger(t: { id: string; date: string; project_id?: string | nul
   }];
 }
 
+
 interface Props { variant?: "floating" | "inline"; }
 
 export function AIAssistant({ variant = "floating" }: Props) {
@@ -37,8 +42,10 @@ export function AIAssistant({ variant = "floating" }: Props) {
   const [loading, setLoading] = useState(false);
   const [partners, setPartners] = useState<{ id: string; name: string }[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [bills, setBills] = useState<{ id: string; bill_number: string; project_id: string | null; retention_amount: number }[]>([]);
   const [messages, setMessages] = useState<ChatMsg[]>([
-    { role: "assistant", content: "Hi! Record expenses, transfers, borrowings, or work logs — or ask 'How much spent on labour?', 'Total borrowed from SBI?', 'Who paid most this month?'. Examples:\n• Ramesh paid 5000 for cement on Anand project\n• Sudheer transferred 10000 to Ramesh for labour\n• Took 2 lakh personal loan from SBI" },
+    { role: "assistant", content: "Hi! I can record expenses, vendor payments, transfers, borrowings, client bills, payments, retention releases, and work logs — or answer 'How much spent on labour?', 'Profit on Anand project?', 'Receivable outstanding?', 'Total paid to Sundaram Steel?'." },
   ]);
   const [listening, setListening] = useState(false);
   const recogRef = useRef<any>(null);
@@ -47,14 +54,19 @@ export function AIAssistant({ variant = "floating" }: Props) {
 
   useEffect(() => {
     (async () => {
-      const [{ data: pa }, { data: pr }] = await Promise.all([
+      const [{ data: pa }, { data: pr }, { data: vn }, { data: bl }] = await Promise.all([
         supabase.from("partners").select("id, name"),
         supabase.from("projects").select("id, name").order("name"),
+        supabase.from("vendors").select("id, name").order("name"),
+        supabase.from("bills").select("id, bill_number, project_id, retention_amount").gt("retention_amount", 0).order("date", { ascending: false }).limit(50),
       ]);
       setPartners(pa || []);
       setProjects(pr || []);
+      setVendors(vn || []);
+      setBills(bl || []);
     })();
   }, []);
+
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -188,7 +200,66 @@ export function AIAssistant({ variant = "floating" }: Props) {
         });
         if (error) throw error;
         toast.success("Work log saved");
+      } else if (p.type === "vendor_payment") {
+        const fromPartner = partners.find(x => x.id === p.data.from_partner_id);
+        if (!fromPartner) { toast.error("Select partner who paid"); return; }
+        if (!p.data.vendor_name) { toast.error("Vendor required"); return; }
+        const { data, error } = await supabase.from("money_transfers").insert({
+          from_person: fromPartner.name,
+          to_person: p.data.vendor_name,
+          amount: Number(p.data.amount),
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          purpose: p.data.purpose || "Material Purchase",
+          transfer_type: "person_to_vendor",
+          project_id: p.data.project_id || null,
+          added_by: addedBy,
+        }).select().single();
+        if (error || !data) throw error || new Error("Insert failed");
+        await postLedger(vendorPaymentLedger({ id: data.id, date: data.date, project_id: data.project_id, amount: Number(data.amount), vendor_name: p.data.vendor_name }));
+        toast.success("Vendor payment saved");
+      } else if (p.type === "client_bill") {
+        if (!p.data.project_id) { toast.error("Select project"); return; }
+        const amount = Number(p.data.amount);
+        const retPct = Number(p.data.retention_percent ?? 10);
+        const retention_amount = Math.round((amount * retPct) / 100);
+        const payable_amount = amount - retention_amount;
+        const bill_number = p.data.bill_number || `BILL-${Date.now().toString().slice(-8)}`;
+        const { data, error } = await supabase.from("bills").insert({
+          project_id: p.data.project_id,
+          bill_number,
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          amount, retention_percent: retPct, retention_amount, payable_amount,
+          status: "Pending",
+        }).select().single();
+        if (error || !data) throw error || new Error("Insert failed");
+        await postLedger(clientBillLedger(data as any));
+        toast.success(`Bill ${bill_number} saved`);
+      } else if (p.type === "client_payment") {
+        if (!p.data.project_id) { toast.error("Select project"); return; }
+        const { data, error } = await supabase.from("payments").insert({
+          project_id: p.data.project_id,
+          bill_number: p.data.bill_number || null,
+          amount: Number(p.data.amount),
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          status: p.data.status || "Received",
+          received_by: p.data.received_by || null,
+          added_by: addedBy,
+        }).select().single();
+        if (error || !data) throw error || new Error("Insert failed");
+        await postLedger(clientPaymentLedger(data as any));
+        toast.success("Client payment saved");
+      } else if (p.type === "retention_release") {
+        if (!p.data.bill_id) { toast.error("Bill required"); return; }
+        const refId = p.data.bill_id;
+        await postLedger(retentionReleaseLedger({
+          id: refId,
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          project_id: p.data.project_id || null,
+          amount: Number(p.data.amount),
+        }));
+        toast.success("Retention released");
       }
+
       updateProposal(msgIdx, propIdx, { status: "saved" });
     } catch (e: any) {
       toast.error(e.message || "Failed to save");
@@ -211,24 +282,50 @@ export function AIAssistant({ variant = "floating" }: Props) {
 
   const renderInlineFixers = (msgIdx: number, propIdx: number, p: Proposal) => {
     if (p.status && p.status !== "pending") return null;
-    const needsPartner = p.type === "expense" && !p.data.paid_by_partner_id;
-    const needsProject = (p.type === "expense" || p.type === "work_log" || p.type === "money_transfer" || p.type === "borrowing") && !p.data.project_id;
-    if (!needsPartner && !needsProject) return null;
+    const needsPaidByPartner = p.type === "expense" && !p.data.paid_by_partner_id;
+    const needsFromPartner = p.type === "vendor_payment" && !p.data.from_partner_id;
+    const needsVendor = p.type === "vendor_payment" && !p.data.vendor_name;
+    const projectRequired = p.type === "work_log" || p.type === "client_bill" || p.type === "client_payment" || p.type === "retention_release";
+    const projectShown = !p.data.project_id;
+    const needsBill = p.type === "retention_release" && !p.data.bill_id;
+    if (!needsPaidByPartner && !needsFromPartner && !needsVendor && !projectShown && !needsBill) return null;
     return (
       <div className="flex flex-wrap gap-2 pt-1">
-        {needsPartner && (
+        {needsPaidByPartner && (
           <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { paid_by_partner_id: v })}>
             <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Who paid?" /></SelectTrigger>
             <SelectContent>{partners.map(pa => <SelectItem key={pa.id} value={pa.id}>{pa.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
-        {needsProject && (
+        {needsFromPartner && (
+          <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { from_partner_id: v })}>
+            <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Paid by partner" /></SelectTrigger>
+            <SelectContent>{partners.map(pa => <SelectItem key={pa.id} value={pa.id}>{pa.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {needsVendor && (
+          <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { vendor_name: v })}>
+            <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Vendor" /></SelectTrigger>
+            <SelectContent>{vendors.map(v => <SelectItem key={v.id} value={v.name}>{v.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {projectShown && (
           <Select onValueChange={(v) => patchProposalData(msgIdx, propIdx, { project_id: v })}>
-            <SelectTrigger className="h-7 text-xs w-44"><SelectValue placeholder={p.type === "work_log" ? "Project (required)" : "Project (optional)"} /></SelectTrigger>
+            <SelectTrigger className="h-7 text-xs w-44"><SelectValue placeholder={projectRequired ? "Project (required)" : "Project (optional)"} /></SelectTrigger>
             <SelectContent>{projects.map(pr => <SelectItem key={pr.id} value={pr.id}>{pr.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
+        {needsBill && (
+          <Select onValueChange={(v) => {
+            const b = bills.find(x => x.id === v);
+            patchProposalData(msgIdx, propIdx, { bill_id: v, project_id: b?.project_id });
+          }}>
+            <SelectTrigger className="h-7 text-xs w-56"><SelectValue placeholder="Bill" /></SelectTrigger>
+            <SelectContent>{bills.map(b => <SelectItem key={b.id} value={b.id}>{b.bill_number} (₹{b.retention_amount})</SelectItem>)}</SelectContent>
+          </Select>
+        )}
       </div>
+
     );
   };
 
