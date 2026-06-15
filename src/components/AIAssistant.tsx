@@ -193,7 +193,66 @@ export function AIAssistant({ variant = "floating" }: Props) {
         });
         if (error) throw error;
         toast.success("Work log saved");
+      } else if (p.type === "vendor_payment") {
+        const fromPartner = partners.find(x => x.id === p.data.from_partner_id);
+        if (!fromPartner) { toast.error("Select partner who paid"); return; }
+        if (!p.data.vendor_name) { toast.error("Vendor required"); return; }
+        const { data, error } = await supabase.from("money_transfers").insert({
+          from_person: fromPartner.name,
+          to_person: p.data.vendor_name,
+          amount: Number(p.data.amount),
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          purpose: p.data.purpose || "Material Purchase",
+          transfer_type: "person_to_vendor",
+          project_id: p.data.project_id || null,
+          added_by: addedBy,
+        }).select().single();
+        if (error || !data) throw error || new Error("Insert failed");
+        await postLedger(vendorPaymentLedger({ id: data.id, date: data.date, project_id: data.project_id, amount: Number(data.amount), vendor_name: p.data.vendor_name }));
+        toast.success("Vendor payment saved");
+      } else if (p.type === "client_bill") {
+        if (!p.data.project_id) { toast.error("Select project"); return; }
+        const amount = Number(p.data.amount);
+        const retPct = Number(p.data.retention_percent ?? 10);
+        const retention_amount = Math.round((amount * retPct) / 100);
+        const payable_amount = amount - retention_amount;
+        const bill_number = p.data.bill_number || `BILL-${Date.now().toString().slice(-8)}`;
+        const { data, error } = await supabase.from("bills").insert({
+          project_id: p.data.project_id,
+          bill_number,
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          amount, retention_percent: retPct, retention_amount, payable_amount,
+          status: "Pending",
+        }).select().single();
+        if (error || !data) throw error || new Error("Insert failed");
+        await postLedger(clientBillLedger(data as any));
+        toast.success(`Bill ${bill_number} saved`);
+      } else if (p.type === "client_payment") {
+        if (!p.data.project_id) { toast.error("Select project"); return; }
+        const { data, error } = await supabase.from("payments").insert({
+          project_id: p.data.project_id,
+          bill_number: p.data.bill_number || null,
+          amount: Number(p.data.amount),
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          status: p.data.status || "Received",
+          received_by: p.data.received_by || null,
+          added_by: addedBy,
+        }).select().single();
+        if (error || !data) throw error || new Error("Insert failed");
+        await postLedger(clientPaymentLedger(data as any));
+        toast.success("Client payment saved");
+      } else if (p.type === "retention_release") {
+        if (!p.data.bill_id) { toast.error("Bill required"); return; }
+        const refId = p.data.bill_id;
+        await postLedger(retentionReleaseLedger({
+          id: refId,
+          date: p.data.date || new Date().toISOString().split("T")[0],
+          project_id: p.data.project_id || null,
+          amount: Number(p.data.amount),
+        }));
+        toast.success("Retention released");
       }
+
       updateProposal(msgIdx, propIdx, { status: "saved" });
     } catch (e: any) {
       toast.error(e.message || "Failed to save");
