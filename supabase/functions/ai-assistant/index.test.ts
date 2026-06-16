@@ -127,7 +127,10 @@ async function ensureSeedContext() {
     bill = data;
   }
 
-  return { partner, project, vendor, bill };
+  if (!partner || !project || !vendor || !bill) {
+    throw new Error("Seed context missing required rows");
+  }
+  return { partner: partner!, project: project!, vendor: vendor!, bill: bill! };
 }
 
 Deno.test("AI flow: vendor_payment intent generates correct proposal", async () => {
