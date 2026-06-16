@@ -112,7 +112,7 @@ async function ensureSeedContext() {
     const { data, error } = await admin
       .from("bills")
       .insert({
-        project_id: project.id,
+        project_id: project!.id,
         bill_number: billNumber,
         date: new Date().toISOString().split("T")[0],
         amount,
